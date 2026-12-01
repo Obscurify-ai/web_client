@@ -100,7 +100,7 @@
         },
         // A plan change answered by POST /change_tier.
         plan: function (tier, charged) {
-            if (tier !== 'casual' && tier !== 'pro') return;
+            if (['casual', 'pro', 'dev', 'max'].indexOf(tier) === -1) return;
             this.step('subscribe', Math.round(Number(charged || 0) * 100));
         }
     };

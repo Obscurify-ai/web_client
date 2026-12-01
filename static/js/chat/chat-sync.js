@@ -51,7 +51,7 @@
     const ATT_PREFIX = 'obscurify-att:';
     const PAD = 4096;
     const MAX_RECORD = 6 * 1024 * 1024;
-    const META_FIELDS = ['title', 'titleSet', 'folder', 'pinned', 'model', 'settings'];
+    const META_FIELDS = ['title', 'titleSet', 'autoTitle', 'autoTitleCompacted', 'folder', 'pinned', 'model', 'settings'];
     const enc = new TextEncoder();
     const dec = new TextDecoder();
 

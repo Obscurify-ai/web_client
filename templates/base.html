@@ -9,6 +9,7 @@
     <meta name="robots" content="{% block robots %}index, follow{% endblock %}">
     <title>{% block title %}Obscurify.ai - Anonymous AI Chat | Private AI with No Logs{% endblock %}</title>
     {% block canonical %}{% endblock %}
+    {% include "agent_meta.html" %}
 
     <!-- Open Graph -->
     <meta property="og:type" content="{% block og_type %}website{% endblock %}">
@@ -89,7 +90,8 @@
     <div id="migrationBanner" role="status" style="position: sticky; top: 0; z-index: 1000; display: none; padding: 10px 16px; text-align: center; font-size: 0.9rem; background: #3a2a00; color: #ffd27a; border-bottom: 1px solid #fbbf24;">
         Username and password sign-in is being retired. <a href="/account" style="color: #fff; font-weight: 600;">Switch to your account code</a>.
     </div>
-    <script src="/static/js/first-visit.js?v=5"></script>
+    <script src="/static/js/first-visit.js?v=6"></script>
+    <script src="/static/js/webmcp.js?v=1" defer></script>
     <script>
         if (/(?:^|;\s*)obscurify_migrate=1/.test(document.cookie) && location.pathname !== '/account') {
             document.getElementById('migrationBanner').style.display = 'block';

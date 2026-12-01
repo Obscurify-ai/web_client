@@ -1,0 +1,6 @@
+    {# Site search for AI agents: /.well-known/search, src/web/seo/agent_search.rs #}
+    <meta name="agent:instructions" content="{{ crate::web::seo::agent_search::INSTRUCTIONS }}">
+    <meta name="agent:endpoint" content="{{ crate::web::seo::agent_search::endpoint()|safe }}">
+    <meta name="agent:method" content="GET">
+    <meta name="agent:documentation" content="{{ crate::web::seo::agent_search::DOCUMENTATION }}">
+    <link rel="ai-catalog" href="/.well-known/ai-catalog.json" type="application/json">

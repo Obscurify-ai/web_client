@@ -9,7 +9,8 @@
 {% block og_description %}{{ guide.description }}{% endblock %}
 {% block og_url %}{{ canonical }}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ canonical }}">
-    <meta property="article:modified_time" content="{{ guide.updated }}">{% endblock %}
+    {% for alt in alternates %}<link rel="alternate" hreflang="{{ alt.0 }}" href="https://obscurify.ai{{ alt.1 }}">
+    {% endfor %}<meta property="article:modified_time" content="{{ guide.updated }}">{% endblock %}
 
 {% block extra_css %}<link rel="stylesheet" href="/static/styles/guides.css?v=3">{% endblock %}
 
@@ -18,11 +19,33 @@
 {% block content %}
 <article class="guide">
     <nav class="crumbs" aria-label="Breadcrumb">
-        <a href="/">Obscurify.ai</a><span>/</span><a href="/guides">Guides</a><span>/</span>{{ guide.title }}
+        <a href="/">Obscurify.ai</a><span>/</span><a href="/guides">{% if guide.lang == "es" %}Guías{% else %}Guides{% endif %}</a><span>/</span>{{ guide.title }}{% if let Some(sw) = alt_switch %}<span>·</span><a href="{{ sw.0 }}">{{ sw.1 }}</a>{% endif %}
     </nav>
 
     {{ guide.html|safe }}
 
+    {% if guide.lang == "es" %}
+    <p class="updated">Actualizado el {{ guide.updated }}. Los precios de los planes y la lista de modelos en esta página se leen en directo desde el sitio.</p>
+
+    <div class="cta-box">
+        <p>Pruébalo ahora: el chat de invitado no pide cuenta, correo ni cookies. Cuando quieras más modelos, una cuenta es solo un código aleatorio de 20 caracteres.</p>
+        <a class="cta-button" href="{{ guide.cta_href }}">{{ guide.cta_label }}</a>
+        <a class="cta-secondary" href="/pricing">Ver precios</a>
+    </div>
+
+    <nav class="related" aria-label="Related guides">
+        <h2>Más guías</h2>
+        <ul>
+            {% for link in related %}
+            <li><a href="{{ link.0 }}">{{ link.1 }}</a></li>
+            {% endfor %}
+            <li><a href="/models">Todos los modelos y precios</a></li>
+            <li><a href="/guides">Todas las guías</a></li>
+        </ul>
+    </nav>
+
+    <a class="cta-button cta-float" href="/">Chatear</a>
+    {% else %}
     <p class="updated">Last updated {{ guide.updated }}. Plan prices and model lists on this page are read live from the site.</p>
 
     <div class="cta-box">
@@ -43,5 +66,6 @@
     </nav>
 
     <a class="cta-button cta-float" href="/">Chat</a>
+    {% endif %}
 </article>
 {% endblock %}

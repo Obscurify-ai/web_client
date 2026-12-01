@@ -51,6 +51,7 @@
             {% if let Some(p) = model.audio_price() %}<tr><th>Audio input price</th><td>{{ p }} per 1M tokens</td></tr>{% endif %}
             {% if let Some(p) = model.image_output_price() %}<tr><th>Image output price</th><td>{{ p }} per 1M tokens</td></tr>{% endif %}
             {% for (label, price) in model.tier_rows() %}<tr><th>{{ label }}</th><td>{{ price }}</td></tr>{% endfor %}
+            <tr><th>How it's billed</th><td>Each request at what its host charged for it, plus our fee. The prices above are what that typically comes to; a request never costs more than three times them.</td></tr>
             {% endif %}
             <tr><th>Plan needed</th><td>{{ model.plan_label() }}</td></tr>
             <tr><th>Privacy route</th><td>{{ model.route_label() }}</td></tr>

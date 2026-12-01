@@ -19,20 +19,17 @@
     <h1>Private AI guides</h1>
     <p>Short, practical answers to the questions people ask before trusting an AI chat with something personal: can I use it without an account, who sees my prompts, can I pay without a card, does it work over Tor. Every page says what Obscurify.ai does and what it doesn't.</p>
 
-    <h2>Guides</h2>
+    {% for section in sections %}
+    <h2>{{ section.title }}</h2>
     <div class="hub-grid">
-        {% for link in guides %}
+        {% for link in section.links %}
         <a class="hub-card" href="{{ link.path }}"><strong>{{ link.label }}</strong><span>{{ link.blurb }}</span></a>
         {% endfor %}
-    </div>
-
-    <h2>Comparisons</h2>
-    <div class="hub-grid">
-        {% for link in comparisons %}
-        <a class="hub-card" href="{{ link.path }}"><strong>{{ link.label }}</strong><span>{{ link.blurb }}</span></a>
-        {% endfor %}
+        {% if section.title == "Comparisons & alternatives" %}
         <a class="hub-card" href="/blog/private_ai_chat_compared"><strong>Nine private AI chats compared</strong><span>Accounts, crypto, Monero, uncensored models and Tor across nine services, with sources.</span></a>
+        {% endif %}
     </div>
+    {% endfor %}
 
     <h2>Models</h2>
     <p>Every model has its own page with live prices, context length, the plan it needs and how its requests are routed. A few to start with:</p>
@@ -43,13 +40,33 @@
     </ul>
     <p><a href="/models">See all models and prices</a></p>
 
-    <h2>More reading</h2>
+    <h2>Tutorials &amp; technical deep dives</h2>
     <ul>
-        <li><a href="/about">About Obscurify.ai and common questions</a></li>
-        <li><a href="/pricing">Plans and pricing</a></li>
-        <li><a href="/blog/blind_payments">How blind-voucher payments work</a></li>
-        <li><a href="/tutorials">Tutorials: API, curl, Local Mode</a></li>
-        <li><a href="/privacy">Privacy policy</a></li>
+        <li><a href="/tutorials/claude-code">Claude Code on uncensored and security models (/v1/messages)</a></li>
+        <li><a href="/tutorials/opencode">OpenCode setup on uncensored and coding models</a></li>
+        <li><a href="/tutorials/cline">Cline setup on Obscurify.ai</a></li>
+        <li><a href="/tutorials/unlinkable_coding_agents">Unlinkable coding agents (local proxy for Claude Code, Codex, OpenCode, Cline, Roo Code)</a></li>
+        <li><a href="/tutorials/ghidra-mcp">Ghidra MCP + uncensored LLM reverse engineering setup</a></li>
+        <li><a href="/tutorials/ida-pro-mcp">IDA Pro MCP setup on uncensored models</a></li>
+        <li><a href="/tutorials/reverse-engineer-anything">Reverse Engineer Anything MCP setup</a></li>
+        <li><a href="/tutorials/pentestgpt">PentestGPT on non-refusing cybersecurity models</a></li>
+        <li><a href="/tutorials/kali-gpt">Kali GPT CLI setup on Obscurify.ai</a></li>
+        <li><a href="/tutorials/tee">Encrypted Mode (Intel TDX TEE) and client verification</a></li>
+        <li><a href="/tutorials/secret_scrubbing">Credential scrubbing header (X-Obscurify-Scrub-Secrets)</a></li>
+        <li><a href="/tutorials/private_sessions">Private sessions: unlinkable API, MCP, and apps</a></li>
+        <li><a href="/tutorials/sillytavern">SillyTavern setup on uncensored models</a></li>
+        <li><a href="/tutorials/local_mode">Local Mode: run small GGUF models inside your browser</a></li>
+        <li><a href="/blog/encrypted-mode-e2ee-ai-chat">How Encrypted Mode end-to-end encryption works</a></li>
+        <li><a href="/blog/unlinkable_inference">How unlinkable inference separates sessions from accounts</a></li>
+        <li><a href="/blog/blind_payments">How RFC 9474 blind-voucher payments work</a></li>
+        <li><a href="/blog/use-claude-anonymously">How to use Claude anonymously</a></li>
+        <li><a href="/blog/ai-chat-that-doesnt-store-conversations">AI chat that doesn't store readable conversations</a></li>
+        <li><a href="/blog/best-private-ai-chatbots">Best private AI chatbots compared</a></li>
+        <li><a href="/blog/venice-ai-alternatives">Venice AI alternatives</a></li>
+        <li><a href="/blog/obscurify-android-app">Obscurify.ai Android app with built-in Tor</a></li>
+        <li><a href="/blog/obscurify-mcp-server">Obscurify.ai MCP server (@obscurify/mcp)</a></li>
+        <li><a href="/agents">Obscurify.ai for AI agents</a> · <a href="/tutorials">All tutorials</a> · <a href="/blog">All blog posts</a></li>
+        <li><a href="/about">About Obscurify.ai</a> · <a href="/pricing">Plans and pricing</a> · <a href="/android">Android app</a> · <a href="/sharing">GPU sharing</a> · <a href="/privacy">Privacy policy</a></li>
     </ul>
 
     <a class="cta-button cta-float" href="/">Chat</a>

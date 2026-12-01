@@ -15,6 +15,7 @@ require('./test/misc.test');
 require('./test/local-mode.test');
 require('./test/thinking.test');
 require('./test/delete-retry.test');
+require('./test/search-titles.test');
 
 // Report results
 const { counters } = require('./test/harness');

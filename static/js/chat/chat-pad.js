@@ -28,7 +28,7 @@
         const frag = document.createDocumentFragment();
         for (let i = 0; i < Number(el.dataset.groups); i++) {
             const g = group();
-            if (byte() < 26) {
+            if (byte() < 16) {
                 const mark = document.createElement('i');
                 mark.textContent = g;
                 mark.style.color = tint();

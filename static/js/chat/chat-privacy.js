@@ -19,8 +19,8 @@ const WIPE_LOCAL_KEYS = [
     'obscurify_sync_joined',
 ];
 const WIPE_SESSION_KEYS = ['obscurify_requested_model'];
-// Local Mode's downloaded GGUF files (BrowserAgentKit llama-bridge.js MODEL_CACHE).
-const WIPE_CACHES = ['bak-gguf-v1'];
+// Local Mode's downloaded GGUF files (BrowserAgentKit llama-bridge.js MODEL_CACHE) and local search embeddings model.
+const WIPE_CACHES = ['bak-gguf-v1', 'obscurify-search-model-v1'];
 
 // Turn temporary chat on or off. Either way the open chat is left for a fresh one,
 // unless `fresh` is false (opening a saved chat does its own switching).
@@ -52,6 +52,7 @@ async function wipeBrowser() {
     // Nothing may be saved again on the way out.
     temporaryChat = true;
     messages = [];
+    if (window.ChatSearch) ChatSearch.wipe();
     // The synced copy goes too (chat-sync.js), or the chats would come straight back.
     if (window.ChatSync) await ChatSync.wipe().catch(() => null);
     await chatStore.wipe().catch(() => null);

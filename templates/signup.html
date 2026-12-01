@@ -74,7 +74,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/private-sessions.js?v=29"></script>
+<script src="/static/js/private-sessions.js?v=30"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     // Affiliate code: from this page's link, else the last affiliate link this
@@ -231,13 +231,13 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('continueBtn').disabled = !this.checked;
     });
 
-    if (/^(casual|pro)$/.test(new URLSearchParams(window.location.search).get('plan') || '')) {
+    if (/^(casual|pro|dev|max)$/.test(new URLSearchParams(window.location.search).get('plan') || '')) {
         document.getElementById('continueBtn').textContent = 'Continue to checkout';
     }
     document.getElementById('continueBtn').addEventListener('click', function () {
         // Came from a plan's button on /pricing: on to that plan's checkout.
         var plan = new URLSearchParams(window.location.search).get('plan');
-        window.location.href = (plan === 'casual' || plan === 'pro') ? '/account?plan=' + plan : '/';
+        window.location.href = /^(casual|pro|dev|max)$/.test(plan || '') ? '/account?plan=' + plan : '/';
     });
 });
 </script>

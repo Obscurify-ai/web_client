@@ -79,7 +79,9 @@ function saveCurrentConversation() {
         if (index !== -1) {
             conversations[index].messages = messagesCopy;
             conversations[index].compaction = conversationCompaction || undefined;
-            if (!conversations[index].titleSet) conversations[index].title = getConversationTitle(messages);
+            if (!conversations[index].titleSet && !conversations[index].autoTitle) {
+                conversations[index].title = getConversationTitle(messages);
+            }
             conversations[index].model = isLocalMode && activeLocalModel ? `local:${activeLocalModel}` : modelSelect.value;
             conversations[index].settings = Object.keys(chatSettings).length ? Object.assign({}, chatSettings) : undefined;
             conversations[index].updatedAt = now;
@@ -103,6 +105,12 @@ function saveCurrentConversation() {
     currentConversationSeen = JSON.stringify(messagesCopy);
     localStorage.setItem(CURRENT_CONV_KEY, currentConversationId);
     renderConversationsList();
+    if (typeof ChatTitles !== 'undefined' && currentConversationId) {
+        const cid = currentConversationId;
+        setTimeout(() => {
+            if (!isGeneratingResponse) ChatTitles.maybeTitle(cid);
+        }, 120);
+    }
 }
 
 // An answer that is still streaming appends to the global `messages` and is saved under
@@ -123,9 +131,9 @@ async function finishAnswerBeforeSwitch() {
     isGeneratingResponse = false;
 }
 
-function loadConversation(conversationId) {
+function loadConversation(conversationId, jump) {
     if (isGeneratingResponse) {
-        finishAnswerBeforeSwitch().then(() => loadConversation(conversationId));
+        finishAnswerBeforeSwitch().then(() => loadConversation(conversationId, jump));
         return;
     }
     // Opening a saved chat leaves the temporary one, which is dropped.
@@ -203,6 +211,8 @@ function loadConversation(conversationId) {
             const modelLabel = msg.modelLabel || fallbackModelLabel;
             const uniqueId = addResponse(false, null, null, modelLabel);
             const responseElement = document.getElementById(uniqueId);
+            const assistantBubble = responseElement?.closest('.message');
+            if (assistantBubble) assistantBubble.dataset.msgIdx = String(idx);
             // Store raw content for toggle
             rawContentStore[uniqueId] = content;
             // A reply with tool calls or code comes back with its work in the Thinking fold.
@@ -237,8 +247,34 @@ function loadConversation(conversationId) {
     closeSidebar();
     if (typeof renderSavedTeeChips === 'function') renderSavedTeeChips();
     if (typeof encryptedActive === 'function' && encryptedActive() && typeof pickEncryptedModel === 'function') pickEncryptedModel();
+    if (jump && (jump.msgIdx !== null && jump.msgIdx !== undefined || jump.find)) {
+        scrollToMatchedMessage(jump);
+    }
     // An answer still running when this chat was last open is finished now (chat-reply.js).
     if (typeof resumePendingReply === 'function') setTimeout(resumePendingReply, 0);
+}
+
+function scrollToMatchedMessage(jump) {
+    let target = null;
+    if (jump.msgIdx !== null && jump.msgIdx !== undefined && jump.msgIdx !== '') {
+        target = responseList.querySelector(`.message[data-msg-idx="${CSS.escape(String(jump.msgIdx))}"]`);
+    }
+    if (!target && jump.find) {
+        const ws = String(jump.find).toLowerCase().split(/\s+/).filter(Boolean);
+        if (ws.length) {
+            const bubbles = Array.from(responseList.querySelectorAll('.message')).reverse();
+            target = bubbles.find((b) => {
+                const t = (b.textContent || '').toLowerCase();
+                return ws.every((w) => t.includes(w));
+            }) || null;
+        }
+    }
+    if (!target) return;
+    setTimeout(() => {
+        target.scrollIntoView({ block: 'center', behavior: 'instant' });
+        target.classList.add('search-flash');
+        setTimeout(() => target.classList.remove('search-flash'), 2500);
+    }, 30);
 }
 
 function deleteConversation(conversationId, event) {
@@ -299,40 +335,22 @@ function formatTimeAgo(timestamp) {
 // (folded or open, kept per browser), then the rest. Each chat and folder has a ⋯ menu.
 const FOLDERS_CLOSED_KEY = 'obscurify_folders_closed';
 let conversationQuery = '';
+let conversationSearchRecent = false;
 
 function closedFolders() {
     try { return JSON.parse(localStorage.getItem(FOLDERS_CLOSED_KEY) || '[]'); } catch (_e) { return []; }
 }
 
-// What search looks through: the title, every message's text and the names of attached files.
-function conversationText(conv) {
-    const parts = [conv.title || ''];
-    for (const m of conv.messages || []) {
-        if (typeof m.display === 'string') parts.push(m.display);
-        else if (typeof m.content === 'string') parts.push(m.content);
-        else if (Array.isArray(m.content)) m.content.forEach((p) => { if (p.type === 'text') parts.push(p.text || ''); });
-        if (Array.isArray(m.files)) m.files.forEach((f) => parts.push(f.name || ''));
-    }
-    return parts.join('\n');
-}
-
-// A line of text around the first match, unless the title already shows it.
-function searchSnippet(conv, text, word) {
-    if ((conv.title || '').toLowerCase().includes(word)) return '';
-    const i = text.toLowerCase().indexOf(word);
-    if (i < 0) return '';
-    const start = Math.max(0, i - 30);
-    const line = text.slice(start, i + word.length + 60).replace(/\s+/g, ' ').trim();
-    return (start > 0 ? '…' : '') + line + '…';
-}
-
 const MORE_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg>';
 const PIN_ICON = '<svg class="conversation-item-pin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 17v5"></path><path d="M9 10.76V4h6v6.76l3 3.24v2H6v-2z"></path></svg>';
 
-function conversationItemHtml(conv, snippet) {
+function conversationItemHtml(conv, hit) {
+    const snippet = hit && hit.snip ? (hit.you ? 'You: ' : '') + hit.snip : '';
+    const msgAttr = hit && hit.msg_idx !== null && hit.msg_idx !== undefined ? ` data-msg-idx="${escapeAttr(String(hit.msg_idx))}"` : '';
+    const findAttr = hit && hit.find ? ` data-find="${escapeAttr(hit.find)}"` : '';
     return `
         <div class="conversation-row">
-            <button class="conversation-item ${conv.id === currentConversationId ? 'active' : ''}" data-id="${escapeAttr(conv.id)}">
+            <button class="conversation-item ${conv.id === currentConversationId ? 'active' : ''}" data-id="${escapeAttr(conv.id)}"${msgAttr}${findAttr}>
                 ${conv.pinned ? PIN_ICON : ''}
                 <span class="conversation-item-text">
                     <span class="conversation-item-title">${escapeHtml(conv.title)}</span>
@@ -350,8 +368,17 @@ function renderConversationsList() {
 
     // To look at only: copies of every chat, pictures included, on each draw stalled phones.
     const conversations = [...chatStore.list()].sort((a, b) => b.updatedAt - a.updatedAt);
-    const searchEl = document.getElementById('conversation-search');
-    if (searchEl) searchEl.hidden = conversations.length === 0;
+    const searchWrap = document.getElementById('conversation-search-bar') || document.getElementById('conversation-search');
+    const recentBtn = document.getElementById('conversation-search-recent');
+    const clearBtn = document.getElementById('conversation-search-clear');
+    const hasQuery = conversationQuery.trim().length > 0;
+    if (searchWrap) searchWrap.hidden = conversations.length === 0 && !hasQuery;
+    if (recentBtn) {
+        recentBtn.hidden = !hasQuery;
+        recentBtn.classList.toggle('active', conversationSearchRecent);
+        recentBtn.setAttribute('aria-pressed', String(conversationSearchRecent));
+    }
+    if (clearBtn) clearBtn.hidden = !hasQuery;
 
     if (conversations.length === 0) {
         const arriving = window.ChatSync && ChatSync.arriving();
@@ -359,16 +386,18 @@ function renderConversationsList() {
         return;
     }
 
-    const words = conversationQuery.toLowerCase().split(/\s+/).filter(Boolean);
     let html = '';
-    if (words.length > 0) {
-        const found = [];
-        for (const conv of conversations) {
-            const text = conversationText(conv);
-            const lower = text.toLowerCase();
-            if (words.every((w) => lower.includes(w))) found.push(conversationItemHtml(conv, searchSnippet(conv, text, words[0])));
+    if (hasQuery) {
+        const byId = new Map(conversations.map((c) => [c.id, c]));
+        const hits = typeof ChatSearch !== 'undefined'
+            ? ChatSearch.search(conversationQuery, conversations, conversationSearchRecent, renderConversationsList)
+            : [];
+        const rows = [];
+        for (const h of hits) {
+            const conv = byId.get(h.id);
+            if (conv) rows.push(conversationItemHtml(conv, h));
         }
-        html = found.length ? found.join('') : '<p class="conversations-empty">No chats match</p>';
+        html = rows.length ? rows.join('') : '<p class="conversations-empty">No chats match</p>';
     } else {
         const pinned = conversations.filter((c) => c.pinned);
         const filed = conversations.filter((c) => !c.pinned && c.folder);
@@ -409,7 +438,11 @@ function onConversationsClick(e) {
     const btn = e.target.closest('button');
     if (!btn) return;
     if (btn.classList.contains('conversation-item')) {
-        loadConversation(btn.dataset.id);
+        const hasJump = btn.dataset.msgIdx !== undefined || btn.dataset.find !== undefined;
+        const jump = hasJump
+            ? { msgIdx: btn.dataset.msgIdx !== undefined ? Number(btn.dataset.msgIdx) : null, find: btn.dataset.find || '' }
+            : null;
+        loadConversation(btn.dataset.id, jump);
     } else if (btn.classList.contains('conversation-item-more')) {
         e.stopPropagation();
         openConversationMenu(btn, chatMenuItems(btn.dataset.id));
@@ -450,7 +483,7 @@ function chatMenuItems(id) {
     if (conv.folder) items.push(['Remove from folder', () => updateConversation(id, (c) => { delete c.folder; })]);
     items.push(['Rename', () => {
         const title = (prompt('Rename chat', conv.title || '') || '').trim().slice(0, 120);
-        if (title) updateConversation(id, (c) => { c.title = title; c.titleSet = true; });
+        if (title) updateConversation(id, (c) => { c.title = title; c.titleSet = true; delete c.autoTitle; });
     }]);
     items.push(['Delete', () => deleteConversation(id), 'danger']);
     return items;
@@ -541,6 +574,7 @@ function escapeAttr(text) {
 // Hook into message sending to auto-save conversations
 const originalGetGPTResult = getGPTResult;
 getGPTResult = async function(...args) {
+    if (currentConversationId && typeof ChatTitles !== 'undefined') ChatTitles.cancel(currentConversationId);
     const result = await originalGetGPTResult.apply(this, args);
     // Save after each message exchange
     setTimeout(() => saveCurrentConversation(), 100);
@@ -588,9 +622,28 @@ document.addEventListener('DOMContentLoaded', async function() {
     if (listEl) listEl.addEventListener('click', onConversationsClick);
     const searchEl = document.getElementById('conversation-search');
     if (searchEl) {
+        searchEl.addEventListener('focus', () => {
+            if (typeof ChatSearch !== 'undefined') ChatSearch.warm();
+        });
         searchEl.addEventListener('input', () => {
             conversationQuery = searchEl.value;
             renderConversationsList();
+        });
+    }
+    const recentBtn = document.getElementById('conversation-search-recent');
+    if (recentBtn) {
+        recentBtn.addEventListener('click', () => {
+            conversationSearchRecent = !conversationSearchRecent;
+            renderConversationsList();
+        });
+    }
+    const clearBtn = document.getElementById('conversation-search-clear');
+    if (clearBtn && searchEl) {
+        clearBtn.addEventListener('click', () => {
+            conversationQuery = '';
+            searchEl.value = '';
+            renderConversationsList();
+            searchEl.focus();
         });
     }
 

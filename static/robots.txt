@@ -8,7 +8,24 @@
 # home page if it can read their canonical tag. /account and /login are
 # crawlable for the same reason: /account says noindex, which a blocked page
 # can't, so a blocked /account?next=/ got indexed as a bare URL.
+# AI search, training and user-triggered fetchers by name, in this same group so
+# they keep every rule below (a separate group would drop them). All are welcome:
+# we want Obscurify.ai in AI answers. Content-Signal (contentsignals.org) says so.
 User-agent: *
+User-agent: OAI-SearchBot
+User-agent: Claude-SearchBot
+User-agent: PerplexityBot
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+User-agent: Bytespider
+User-agent: Amazonbot
+User-agent: ChatGPT-User
+User-agent: Claude-User
+User-agent: Perplexity-User
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Allow: /
 
 Disallow: /signup
@@ -27,3 +44,4 @@ Disallow: /account_tier
 Disallow: /api-docs
 
 Sitemap: https://obscurify.ai/sitemap.xml
+Agentmap: https://obscurify.ai/.well-known/ai-catalog.json

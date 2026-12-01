@@ -101,10 +101,11 @@
             const headers = new Headers((init && init.headers) || {});
             headers.delete('X-CSRF-Token');
             const m = String(url).match(/\/web\/replies\/([^/?]+)/);
-            const chat = (typeof currentConversationId !== 'undefined' && currentConversationId) || 'default';
+            const chat = (init && init.chatId) || (typeof currentConversationId !== 'undefined' && currentConversationId) || 'default';
+            const onWait = init && init.silent ? () => {} : waiting;
             let res;
             try {
-                res = await u.fetch(url, Object.assign({}, init, { headers }), { chat, reply: m ? decodeURIComponent(m[1]) : undefined, onWait: waiting });
+                res = await u.fetch(url, Object.assign({}, init, { headers }), { chat, reply: m ? decodeURIComponent(m[1]) : undefined, onWait });
             } catch (e) {
                 // No session could be opened: no money, and no free-model pass left.
                 if (m || !/no paid vouchers|withdraw/i.test(String(e && (e.message || e)))) throw e;

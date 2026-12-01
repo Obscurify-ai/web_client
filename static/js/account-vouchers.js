@@ -1118,7 +1118,7 @@
         // The chat's plan picker, and /pricing's plan buttons after sign-up, link here with the plan chosen.
         var params = new URLSearchParams(window.location.search);
         var wanted = params.get('plan');
-        if ((wanted === 'casual' || wanted === 'pro') && planPill(wanted)) {
+        if (['casual', 'pro', 'dev', 'max'].indexOf(wanted) !== -1 && planPill(wanted)) {
             payForPlan(wanted, params.get('billing') === 'annual' ? 'annual' : 'monthly', params.get('pay') || 'XMR');
             params.delete('plan');
             params.delete('billing');

@@ -777,6 +777,15 @@
         gap: 12px;
     }
 
+    .tier-group-heading {
+        color: var(--accent-color, #00d97e);
+        font-size: 0.85rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin: 10px 0 0 0;
+    }
+
     .tier-option {
         display: flex;
         justify-content: space-between;
@@ -809,6 +818,25 @@
         color: #888;
         margin: 0;
         font-size: 0.85rem;
+    }
+
+    .tier-option .tier-details ul.tier-points {
+        list-style: disc;
+        margin: 4px 0 0;
+        padding-left: 18px;
+        color: #bbb;
+        font-size: 0.85rem;
+        line-height: 1.45;
+    }
+
+    .tier-option .tier-details ul.tier-points li {
+        margin: 2px 0;
+    }
+
+    .tier-option .tier-details p.tier-terms {
+        color: #888;
+        margin: 4px 0 0;
+        font-size: 0.8rem;
     }
 
     .tier-option .tier-action {
@@ -1432,31 +1460,52 @@
         <p id="feeMoneyNote" hidden style="color: #fbbf24; font-size: 0.85rem; margin: 12px 0 0 0;"></p>
         <h4 style="color: #fff; margin: 24px 0 4px 0; font-size: 1rem;">Change Plan</h4>
         <p style="color: #888; font-size: 0.85rem; margin: 0 0 12px 0;">Plans are paid from your balance, or pay for one directly by card or crypto. There are no card subscriptions.</p>
-        <div class="billing-choice" role="group" aria-label="Billing period"{% if !casual.has_yearly() && !pro.has_yearly() %} style="display: none"{% endif %}>
+        <div class="billing-choice" role="group" aria-label="Billing period"{% if !casual.has_yearly() && !pro.has_yearly() && !dev.has_yearly() && !max.has_yearly() %} style="display: none"{% endif %}>
             <button type="button" class="billing-option active" id="billingMonthly" onclick="setPlanBilling('monthly')">Monthly</button>
-            <button type="button" class="billing-option" id="billingAnnual" onclick="setPlanBilling('annual')">{% if casual.yearly_saving() == pro.yearly_saving() && !casual.yearly_saving().is_empty() %}Yearly: {{ casual.yearly_saving() }}{% else %}Yearly{% endif %}</button>
+            <button type="button" class="billing-option" id="billingAnnual" onclick="setPlanBilling('annual')">{% if pro.has_yearly() && !pro.yearly_saving().is_empty() && !casual.has_yearly() && !dev.has_yearly() && !max.has_yearly() %}Yearly: {{ pro.yearly_saving() }}{% else if casual.yearly_saving() == pro.yearly_saving() && !casual.yearly_saving().is_empty() %}Yearly: {{ casual.yearly_saving() }}{% else %}Yearly{% endif %}</button>
         </div>
         <div class="tier-options">
             <div class="tier-option" data-tier="pay_as_you_go" onclick="changeTier('pay_as_you_go')">
                 <div class="tier-details">
                     <h4>{{ pay_as_you_go.name }} - {{ pay_as_you_go.price() }}/mo</h4>
-                    <p>{{ pay_as_you_go.card() }}</p>
+                    <ul class="tier-points">{% for point in pay_as_you_go.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
+                    {% if !pay_as_you_go.offer.terms.is_empty() %}<p class="tier-terms">{{ pay_as_you_go.offer.terms }}</p>{% endif %}
                 </div>
                 <div class="tier-action" id="action-pay_as_you_go">Select</div>
             </div>
+            <h5 class="tier-group-heading">For chat</h5>
             <div class="tier-option" data-tier="casual" data-name="{{ casual.name }}" data-month="{{ casual.monthly_cents() }}" data-year="{{ casual.annual_cents() }}" onclick="changeTier('casual')">
                 <div class="tier-details">
                     <h4>{{ casual.name }} - <span class="plan-monthly-price">{{ casual.price() }}/mo</span><span class="plan-annual-price" hidden>{% if casual.has_yearly() %}{{ casual.annual_price() }}/yr{% else %}{{ casual.price() }}/mo, monthly only{% endif %}</span></h4>
-                    <p>{{ casual.card() }}</p>
+                    <ul class="tier-points">{% for point in casual.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
+                    {% if !casual.offer.terms.is_empty() %}<p class="tier-terms">{{ casual.offer.terms }}</p>{% endif %}
                 </div>
                 <div class="tier-action" id="action-casual">Upgrade</div>
             </div>
             <div class="tier-option" data-tier="pro" data-name="{{ pro.name }}" data-month="{{ pro.monthly_cents() }}" data-year="{{ pro.annual_cents() }}" onclick="changeTier('pro')">
                 <div class="tier-details">
                     <h4>{{ pro.name }} - <span class="plan-monthly-price">{{ pro.price() }}/mo</span><span class="plan-annual-price" hidden>{% if pro.has_yearly() %}{{ pro.annual_price() }}/yr{% else %}{{ pro.price() }}/mo, monthly only{% endif %}</span></h4>
-                    <p>{{ pro.card() }}</p>
+                    <ul class="tier-points">{% for point in pro.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
+                    {% if !pro.offer.terms.is_empty() %}<p class="tier-terms">{{ pro.offer.terms }}</p>{% endif %}
                 </div>
                 <div class="tier-action" id="action-pro">Upgrade</div>
+            </div>
+            <h5 class="tier-group-heading">For agents and coding tools</h5>
+            <div class="tier-option" data-tier="dev" data-name="{{ dev.name }}" data-month="{{ dev.monthly_cents() }}" data-year="{{ dev.annual_cents() }}" onclick="changeTier('dev')">
+                <div class="tier-details">
+                    <h4>{{ dev.name }} - <span class="plan-monthly-price">{{ dev.price() }}/mo</span><span class="plan-annual-price" hidden>{% if dev.has_yearly() %}{{ dev.annual_price() }}/yr{% else %}{{ dev.price() }}/mo, monthly only{% endif %}</span></h4>
+                    <ul class="tier-points">{% for point in dev.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
+                    {% if !dev.offer.terms.is_empty() %}<p class="tier-terms">{{ dev.offer.terms }}</p>{% endif %}
+                </div>
+                <div class="tier-action" id="action-dev">Upgrade</div>
+            </div>
+            <div class="tier-option" data-tier="max" data-name="{{ max.name }}" data-month="{{ max.monthly_cents() }}" data-year="{{ max.annual_cents() }}" onclick="changeTier('max')">
+                <div class="tier-details">
+                    <h4>{{ max.name }} - <span class="plan-monthly-price">{{ max.price() }}/mo</span><span class="plan-annual-price" hidden>{% if max.has_yearly() %}{{ max.annual_price() }}/yr{% else %}{{ max.price() }}/mo, monthly only{% endif %}</span></h4>
+                    <ul class="tier-points">{% for point in max.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
+                    {% if !max.offer.terms.is_empty() %}<p class="tier-terms">{{ max.offer.terms }}</p>{% endif %}
+                </div>
+                <div class="tier-action" id="action-max">Upgrade</div>
             </div>
         </div>
 
@@ -1503,7 +1552,7 @@
         <h3>Stealth URLs</h3>
         <p class="mirrors-note" id="mirrorsNote">If obscurify.ai is blocked where you are, open one of these and sign in with your account code. They aren't listed anywhere, so keep them to yourself. <a href="/blog/stealth-urls">How they work</a></p>
         <ul id="mirrorsList" class="mirrors-list"></ul>
-        <p class="mirrors-note" id="mirrorsLocked" hidden>Private addresses that reach Obscurify.ai on networks that block obscurify.ai. They come with a paid Pro plan; Pro trials and starter credit don't include them. <a href="#tierSection">See plans</a> · <a href="/blog/stealth-urls">How they work</a></p>
+        <p class="mirrors-note" id="mirrorsLocked" hidden>Private addresses that reach Obscurify.ai on networks that block obscurify.ai. They come with a paid Pro, Dev or Max plan; Pro trials don't include them. <a href="#tierSection">See plans</a> · <a href="/blog/stealth-urls">How they work</a></p>
     </div>
     <script>
     (function () {
@@ -1687,12 +1736,12 @@
 
 {% block extra_js %}
 <script src="/static/js/qrcode.min.js"></script>
-<script src="/static/js/private-sessions.js?v=29"></script>
+<script src="/static/js/private-sessions.js?v=30"></script>
 <script src="/static/js/chat/chat-store.js?v=4"></script>
 <script src="/static/js/code-upgrade.js?v=5"></script>
-<script src="/static/js/chat/chat-sync.js?v=9"></script>
+<script src="/static/js/chat/chat-sync.js?v=10"></script>
 <script src="/static/js/blind-voucher.js"></script>
-<script src="/static/js/account-vouchers.js?v=16"></script>
+<script src="/static/js/account-vouchers.js?v=17"></script>
 <script>
 var currentTier = 'pay_as_you_go';
 var isLoggedIn = {% if logged_in %}true{% else %}false{% endif %};
@@ -1766,7 +1815,7 @@ var tierConfig = {
         annualPrice: '{{ pro.annual_price() }}',
         yearly: {% if pro.has_yearly() %}true{% else %}false{% endif %},
         planId: '{{ pro.plan_id }}',
-        subtitle: 'Full access for power users',
+        subtitle: 'Full access for everyday chat',
         features: [
             'Web chat and API access',
             '{{ pro.models_title() }}',
@@ -1774,6 +1823,40 @@ var tierConfig = {
             {% for f in pro.more_features() %}'{{ f }}',
             {% endfor %}'{{ pro.limit() }}',
             {% if pro.plain || pro.all_models %}'Priority support'{% endif %}
+        ],
+        note: 'Charged from your account balance. Cancel anytime.'
+    },
+    'dev': {
+        name: '{{ dev.name }}',
+        price: '{{ dev.price() }}',
+        annualPrice: '{{ dev.annual_price() }}',
+        yearly: {% if dev.has_yearly() %}true{% else %}false{% endif %},
+        planId: '{{ dev.plan_id }}',
+        subtitle: 'For coding agents and heavy API use',
+        features: [
+            'Web chat and API access',
+            '{{ dev.models_title() }}',
+            '{{ dev.credit() }} of usage included each month',
+            {% for f in dev.more_features() %}'{{ f }}',
+            {% endfor %}'{{ dev.limit() }}',
+            'Priority routing'
+        ],
+        note: 'Charged from your account balance. Cancel anytime.'
+    },
+    'max': {
+        name: '{{ max.name }}',
+        price: '{{ max.price() }}',
+        annualPrice: '{{ max.annual_price() }}',
+        yearly: {% if max.has_yearly() %}true{% else %}false{% endif %},
+        planId: '{{ max.plan_id }}',
+        subtitle: 'High-volume multi-agent workloads',
+        features: [
+            'Web chat and API access',
+            '{{ max.models_title() }}',
+            '{{ max.credit() }} of usage included each month',
+            {% for f in max.more_features() %}'{{ f }}',
+            {% endfor %}'{{ max.limit() }}',
+            'Highest queue priority'
         ],
         note: 'Charged from your account balance. Cancel anytime.'
     }
@@ -1793,6 +1876,14 @@ tierConfig.casual.note = (offerText('{{ casual.offer.terms }}') + ' ' + tierConf
 tierConfig.pro.subtitle = '{{ pro.audience() }}';
 tierConfig.pro.features = [{% for f in pro.offer.points %}'{{ f }}', {% endfor %}];
 tierConfig.pro.note = (offerText('{{ pro.offer.terms }}') + ' ' + tierConfig.pro.note).trim();
+{% endif %}{% if dev.own_offer() %}
+tierConfig.dev.subtitle = '{{ dev.audience() }}';
+tierConfig.dev.features = [{% for f in dev.offer.points %}'{{ f }}', {% endfor %}];
+tierConfig.dev.note = (offerText('{{ dev.offer.terms }}') + ' ' + tierConfig.dev.note).trim();
+{% endif %}{% if max.own_offer() %}
+tierConfig.max.subtitle = '{{ max.audience() }}';
+tierConfig.max.features = [{% for f in max.offer.points %}'{{ f }}', {% endfor %}];
+tierConfig.max.note = (offerText('{{ max.offer.terms }}') + ' ' + tierConfig.max.note).trim();
 {% endif %}
 
 var planBilling = 'monthly';
@@ -2236,7 +2327,7 @@ document.getElementById('switchWordsGoBtn').addEventListener('click', function (
             toggle.disabled = true;
             toggle.checked = false;
             document.getElementById('syncUpgradeCallout').style.display = 'none';
-            note.textContent = 'Encrypted sync comes with {{ casual.name }}. Until then chats stay on this device.';
+            note.textContent = 'Encrypted sync comes with {{ pro.name }}. Until then chats stay on this device.';
             return true;
         }
         if (ChatSync.available()) return false;
@@ -2381,7 +2472,7 @@ function changeTier(newTier) {
 }
 
 function getTierRank(tier) {
-    var ranks = { 'pay_as_you_go': 0, 'casual': 1, 'pro': 2 };
+    var ranks = { 'pay_as_you_go': 0, 'casual': 1, 'pro': 2, 'dev': 3, 'max': 4 };
     return ranks[tier] || 0;
 }
 
@@ -2441,18 +2532,22 @@ function fetchAccountTier() {
         var tierNames = {
             'pay_as_you_go': '{{ pay_as_you_go.name }}',
             'casual': '{{ casual.name }}',
-            'pro': '{{ pro.name }}'
+            'pro': '{{ pro.name }}',
+            'dev': '{{ dev.name }}',
+            'max': '{{ max.name }}'
         };
         var tierPrices = {
             'pay_as_you_go': '{{ pay_as_you_go.price() }}',
             'casual': '{{ casual.price() }}',
-            'pro': '{{ pro.price() }}'
+            'pro': '{{ pro.price() }}',
+            'dev': '{{ dev.price() }}',
+            'max': '{{ max.price() }}'
         };
 
         document.getElementById('currentTierName').textContent = tierNames[data.tier] || data.tier;
         // A Pro trial voucher unlocks Pro models without changing the plan.
         var proTrialNote = document.getElementById('proTrialNote');
-        if (data.pro_access_until && data.tier !== 'pro') {
+        if (data.pro_access_until && data.tier !== 'pro' && data.tier !== 'dev' && data.tier !== 'max') {
             proTrialNote.textContent = 'Pro models until ' + new Date(data.pro_access_until).toLocaleDateString() + ' (trial)';
             proTrialNote.style.display = '';
         } else {

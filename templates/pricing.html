@@ -2,10 +2,10 @@
 
 {% block title %}Pricing - Anonymous AI Chat Plans | Obscurify.ai{% endblock %}
 
-{% block description %}Obscurify.ai pricing: free guest chat, pay as you go, or monthly plans with frontier and uncensored models. The OpenAI-compatible API works on every plan. Pay with Monero, Bitcoin, Lightning, ETH, USDC, USDT or card.{% endblock %}
+{% block description %}Obscurify.ai pricing: pay as you go or monthly plans for chat and coding agents. The OpenAI-compatible API works on every plan. Pay with Monero, Bitcoin, Lightning, ETH, USDC, USDT or card.{% endblock %}
 
 {% block og_title %}Pricing - Obscurify.ai{% endblock %}
-{% block og_description %}Free guest chat, pay as you go, or monthly plans. Pay with Monero, Bitcoin, Lightning, ETH, USDC, USDT or card, with blind vouchers as an option. No email, no password.{% endblock %}
+{% block og_description %}Pay as you go or monthly plans for chat and coding agents. Pay with Monero, Bitcoin, Lightning, ETH, USDC, USDT or card, with blind vouchers as an option. No email, no password.{% endblock %}
 {% block og_url %}https://obscurify.ai/pricing{% endblock %}
 {% block canonical %}<link rel="canonical" href="https://obscurify.ai/pricing">{% endblock %}
 
@@ -19,7 +19,7 @@
     "applicationCategory": "CommunicationApplication",
     "operatingSystem": "Web",
     "offers": [
-        {% for plan in plans %}{
+        {% for plan in offers %}{
             "@type": "Offer",
             "name": "{{ plan.name }}",
             "price": "{{ plan.price_value }}",
@@ -61,9 +61,26 @@
 
     .plans {
         max-width: 800px;
-        margin: 0 auto 50px;
+        margin: 0 auto 36px;
         padding: 0 20px;
         border-top: 1px solid var(--border-color);
+    }
+    .plans-group {
+        max-width: 800px;
+        margin: 0 auto 40px;
+        padding: 0 20px;
+    }
+    .plans-group .plans {
+        margin: 0;
+        padding: 0;
+    }
+    .group-heading {
+        color: var(--primary-color);
+        font-size: 0.9375rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin: 0 0 12px;
     }
     .plan {
         display: grid;
@@ -188,30 +205,67 @@
 {% block content %}
 <section class="pricing-header">
     <h1>Pricing</h1>
-    <p class="lead">Chat free as a guest, pay only for what you use, or pick a prepaid plan for [[if:plans_unlock_models]]frontier models, uncensored models and included usage[[else]]included usage on every model[[end]]. The OpenAI-compatible API works on every plan. No email, phone number or ID on any plan.</p>
-    <span class="pricing-model">Pricing model: Freemium</span>
+    <p class="lead">Start with a random 20-character account code and pay only for what you use, or pick a monthly plan for chat or coding agents. The OpenAI-compatible API works on every plan. No email, phone number or ID on any plan.</p>
 </section>
 
 <section class="plans">
-    {% for plan in plans %}
-    <div class="plan{% if plan.featured %} featured{% endif %}">
-        <h2>{{ plan.name }}</h2>
-        <p class="summary">{{ plan.summary }}</p>
-        <div class="price">{{ plan.price }}<span>{{ plan.period }}</span>{% if !plan.yearly.is_empty() %}<span class="yearly">{{ plan.yearly }}</span>{% endif %}</div>
+    <div class="plan{% if pay_as_you_go.featured %} featured{% endif %}">
+        <h2>{{ pay_as_you_go.name }}</h2>
+        <p class="summary">{{ pay_as_you_go.summary }}</p>
+        <div class="price">{{ pay_as_you_go.price }}<span>{{ pay_as_you_go.period }}</span>{% if !pay_as_you_go.yearly.is_empty() %}<span class="yearly">{{ pay_as_you_go.yearly }}</span>{% endif %}</div>
         <ul>
-            {% for feature in plan.features %}
+            {% for feature in pay_as_you_go.features %}
             <li>{{ feature }}</li>
             {% endfor %}
         </ul>
-        {% if !plan.terms.is_empty() %}<p class="terms">{{ plan.terms }}</p>{% endif %}
-        <a class="cta" href="{{ plan.cta_href }}">{{ plan.cta_label }}</a>
+        {% if !pay_as_you_go.terms.is_empty() %}<p class="terms">{{ pay_as_you_go.terms }}</p>{% endif %}
+        <a class="cta" href="{{ pay_as_you_go.cta_href }}">{{ pay_as_you_go.cta_label }}</a>
     </div>
-    {% endfor %}
+</section>
+
+<section class="plans-group" id="chat">
+    <h2 class="group-heading">For chat</h2>
+    <div class="plans">
+        {% for plan in chat_plans %}
+        <div class="plan{% if plan.featured %} featured{% endif %}">
+            <h2>{{ plan.name }}</h2>
+            <p class="summary">{{ plan.summary }}</p>
+            <div class="price">{{ plan.price }}<span>{{ plan.period }}</span>{% if !plan.yearly.is_empty() %}<span class="yearly">{{ plan.yearly }}</span>{% endif %}</div>
+            <ul>
+                {% for feature in plan.features %}
+                <li>{{ feature }}</li>
+                {% endfor %}
+            </ul>
+            {% if !plan.terms.is_empty() %}<p class="terms">{{ plan.terms }}</p>{% endif %}
+            <a class="cta" href="{{ plan.cta_href }}">{{ plan.cta_label }}</a>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="plans-group" id="agents">
+    <h2 class="group-heading">For agents and coding tools</h2>
+    <div class="plans">
+        {% for plan in agent_plans %}
+        <div class="plan{% if plan.featured %} featured{% endif %}">
+            <h2>{{ plan.name }}</h2>
+            <p class="summary">{{ plan.summary }}</p>
+            <div class="price">{{ plan.price }}<span>{{ plan.period }}</span>{% if !plan.yearly.is_empty() %}<span class="yearly">{{ plan.yearly }}</span>{% endif %}</div>
+            <ul>
+                {% for feature in plan.features %}
+                <li>{{ feature }}</li>
+                {% endfor %}
+            </ul>
+            {% if !plan.terms.is_empty() %}<p class="terms">{{ plan.terms }}</p>{% endif %}
+            <a class="cta" href="{{ plan.cta_href }}">{{ plan.cta_label }}</a>
+        </div>
+        {% endfor %}
+    </div>
 </section>
 
 <section class="section">
     <h2>How billing works</h2>
-    <p>[[plan:casual:name]] and [[plan:pro:name]] include monthly credits, spent at the same per-token prices everyone pays. [[if:plans_unlock_models]][[plan:casual:name]] opens frontier models, [[plan:pro:name]] adds uncensored ones.[[end]] See <a href="/models">prices for every model</a>.</p>
+    <p>[[plan:casual:name]], [[plan:pro:name]], [[plan:dev:name]] and [[plan:max:name]] include monthly credits, spent at the same per-token prices everyone pays. [[plan:casual:name]] opens frontier models; [[plan:pro:name]], [[plan:dev:name]], [[plan:max:name]] and Pay As You Go (once you've added $5) open every model, uncensored ones included. [[plan:dev:name]] and [[plan:max:name]] add a 20% bonus on additional deposits. See <a href="/models">prices for every model</a>.</p>
     <p>Pay by card, Monero, Bitcoin, Lightning, USDT, USDC or ETH, or with a <a href="/articles/blind_payments">blind voucher</a> we can't trace to its payment. Plans renew monthly from your balance.</p>
     <p>Deposits are non-refundable and expire after five years. See the <a href="/terms">Terms of Service</a>.</p>
 </section>

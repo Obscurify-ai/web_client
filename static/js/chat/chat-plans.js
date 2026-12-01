@@ -8,8 +8,8 @@
     const list = document.getElementById('plans-list');
     const message = document.getElementById('plans-message');
     const balanceEl = document.getElementById('plans-balance');
-    const RANK = { pay_as_you_go: 0, casual: 1, pro: 2 };
-    const NAME = { pay_as_you_go: 'Pay as you go', casual: 'Casual', pro: 'Pro' };
+    const RANK = { pay_as_you_go: 0, casual: 1, pro: 2, dev: 3, max: 4 };
+    const NAME = { pay_as_you_go: 'Pay as you go', casual: 'Basic', pro: 'Pro', dev: 'Dev', max: 'Max' };
     const usd = (n) => '$' + Number(n || 0).toFixed(2);
     let current = (document.getElementById('plan-status') || {}).dataset?.plan || 'pay_as_you_go';
     let balance = 0;
@@ -19,12 +19,13 @@
     let lastTiers = [];
     const longDate = (iso) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
-    function what(t) {
-        // A plan with terms of its own (weekly limits, a bonus, usage only): the server words it.
-        if (t.own_words && t.description) return t.description;
-        if (t.tier === 'pro') return `Frontier and uncensored models, API access, ${usd(t.included_credit)} of usage included each month`;
-        if (t.tier === 'casual') return `Frontier models, ${usd(t.included_credit)} of usage included each month`;
-        return 'No monthly fee: pay only for what you use';
+    function pointsFor(t) {
+        if (Array.isArray(t.points) && t.points.length) return t.points;
+        if (t.tier === 'max' || t.tier === 'dev' || t.tier === 'pro') {
+            return ['Every model, including uncensored', 'API access', `${usd(t.included_credit)} of usage included each month`];
+        }
+        if (t.tier === 'casual') return ['Frontier models', `${usd(t.included_credit)} of usage included each month`];
+        return ['No monthly fee', 'Pay only for what you use'];
     }
 
     // "2 months free", "save 5%", or "" when yearly costs as much as twelve months.
@@ -73,6 +74,13 @@
         });
         list.replaceChildren();
         tiers.forEach((t) => {
+            if (t.tier === 'casual' || t.tier === 'dev') {
+                const heading = document.createElement('div');
+                heading.className = 'plans-group-heading';
+                heading.style.cssText = 'color: var(--primary-color, #00d97e); font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; margin: 10px 0 2px;';
+                heading.textContent = t.tier === 'casual' ? 'For chat' : 'For agents and coding tools';
+                list.append(heading);
+            }
             const card = document.createElement('div');
             card.className = 'plan-card' + (t.tier === current ? ' current' : '');
             card.dataset.tier = t.tier;
@@ -84,10 +92,20 @@
             head.querySelector('.plan-price').textContent = t.monthly_fee <= 0 ? 'Free'
                 : yearly ? usd(t.annual_fee) + '/yr'
                 : usd(t.monthly_fee) + '/mo' + (billing === 'annual' ? ' (monthly only)' : '');
-            const desc = document.createElement('p');
-            desc.className = 'plan-desc';
-            desc.textContent = what(t);
-            card.append(head, desc);
+            const ul = document.createElement('ul');
+            ul.className = 'plan-points';
+            pointsFor(t).forEach((pt) => {
+                const li = document.createElement('li');
+                li.textContent = pt;
+                ul.append(li);
+            });
+            card.append(head, ul);
+            if (t.terms) {
+                const termsEl = document.createElement('p');
+                termsEl.className = 'plan-terms';
+                termsEl.textContent = t.terms;
+                card.append(termsEl);
+            }
             const moveToYearly = t.tier === current && yearly && !onAnnual;
             if (t.tier === current && !moveToYearly) {
                 const badge = document.createElement('span');

@@ -1,0 +1,26 @@
+# Local conversation search (BM25 + BAAI/bge-small-en-v1.5 embeddings): the Android/iPhone
+# app's search.rs (copied from obscurify-android by scripts/vendor-chatsearch.sh) built to wasm.
+# Not part of the server workspace.
+[package]
+name = "chatsearch"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wasm-bindgen = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+
+[workspace]
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false
