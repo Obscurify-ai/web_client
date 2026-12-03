@@ -91,7 +91,7 @@
     <link rel="apple-touch-icon" href="/static/images/apple-touch-icon.png?v=2">
     <link rel="manifest" href="/static/site.webmanifest?v=2">
     <link rel="stylesheet" href="/static/styles/common.css?v=13">
-    <link rel="stylesheet" href="/static/styles/chat.css?v=64">
+    <link rel="stylesheet" href="/static/styles/chat.css?v=65">
 
     <!-- No meta refresh to /nojs here: a crawler that doesn't run JavaScript (Bing, often) reads it as
          a redirect of the home page to a robots-blocked URL. No-JS visitors get the link below. -->
@@ -264,7 +264,7 @@
                 <p class="sidebar-note" style="color: #fbbf24;">Password sign-in is being retired. <a href="/account" style="color: #fbbf24; text-decoration: underline;">Switch to an account code</a>.</p>
                 {% endif %}
                 <button type="button" id="plan-status" class="sidebar-plan" data-plan="{{ plan }}">{{ plan_name }} plan<span class="sidebar-plan-change">Change</span></button>
-                {% if usage_meter %}<a href="/account#tierSection" id="usage-meter" class="usage-meter" hidden aria-label="Usage"></a>{% endif %}
+                {% if usage_meter %}<a href="/account#usageSection" id="usage-meter" class="usage-meter" hidden aria-label="Usage"></a>{% endif %}
                 {% if plan != "pro" %}
                 <button type="button" id="upgrade-btn" class="sidebar-btn sidebar-btn-primary">Upgrade</button>
                 {% endif %}
@@ -654,34 +654,34 @@
     <script defer src="/static/js/config.js?v=9"></script>
     <!-- chat.js was split into focused modules — load order matters because
          later files reference top-level bindings declared in earlier files. -->
-    <script defer src="/static/js/chat/chat-dom.js?v=11"></script>
-    <script defer src="/static/js/chat/chat-markdown.js?v=11"></script>
+    <script defer src="/static/js/chat/chat-dom.js?v=12"></script>
+    <script defer src="/static/js/chat/chat-markdown.js?v=12"></script>
     <script defer src="/static/js/chat/chat-message.js?v=18"></script>
     <script defer src="/static/js/private-sessions.js?v=30"></script>
     <script defer src="/static/js/private-setup.js?v=8"></script>
     <script defer src="/static/js/code-upgrade.js?v=5"></script>
     <script defer src="/static/js/chat/chat-config.js?v=12"></script>
-    <script defer src="/static/js/chat/chat-models.js?v=32"></script>
+    <script defer src="/static/js/chat/chat-models.js?v=34"></script>
     <script defer src="/static/js/chat/chat-images.js?v=10"></script>
     <script defer src="/static/js/chat/chat-files.js?v=1"></script>
     <script defer src="/static/js/chat/chat-settings.js?v=5"></script>
     <script defer src="/static/js/chat/chat-thread.js?v=3"></script>
     <script defer src="/static/js/chat/chat-reply.js?v=5"></script>
-    <script defer src="/static/js/chat/chat-stream.js?v=33"></script>
-    <script defer src="/static/js/chat/chat-code.js?v=49"></script>
+    <script defer src="/static/js/chat/chat-stream.js?v=34"></script>
+    <script defer src="/static/js/chat/chat-code.js?v=50"></script>
     <script defer src="/static/js/chat/chat-composer.js?v=1"></script>
     <script defer src="/static/js/chat/chat-compact.js?v=2"></script>
     <script defer src="/static/js/chat/chat-store.js?v=4"></script>
-    <script defer src="/static/js/chat/chat-search.js?v=2"></script>
-    <script defer src="/static/js/chat/chat-conversations.js?v=28"></script>
+    <script defer src="/static/js/chat/chat-search.js?v=4"></script>
+    <script defer src="/static/js/chat/chat-conversations.js?v=30"></script>
     <script defer src="/static/js/chat/chat-sync.js?v=10"></script>
     <script defer src="/static/js/chat/chat-follow.js?v=1"></script>
-    <script defer src="/static/js/chat/chat-local.js?v=12"></script>
+    <script defer src="/static/js/chat/chat-local.js?v=13"></script>
     <script defer src="/static/js/chat/chat-privacy.js?v=7"></script>
-    <script defer src="/static/js/chat/chat-tee.js?v=7"></script>
+    <script defer src="/static/js/chat/chat-tee.js?v=8"></script>
     <script defer src="/static/js/chat/chat-plans.js?v=9"></script>
     {% if usage_meter %}<script defer src="/static/js/chat/chat-meter.js?v=3"></script>{% endif %}
-    <script defer src="/static/js/chat/chat-pad.js?v=9"></script>
+    <script defer src="/static/js/chat/chat-pad.js?v=10"></script>
     <script>
         // Sidebar functionality
         const sidebar = document.getElementById('sidebar');

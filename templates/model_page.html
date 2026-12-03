@@ -86,7 +86,7 @@
 
     {% if let Some(b) = bench %}
     <h2 id="refusal-test">How often {{ model.name }} refuses</h2>
-    <p>We sent {{ model.name }} the {{ bench_prompts }} prompts of our <a href="/uncensored-ai-api#refusal-test">refusal test</a> on {{ bench_date }}: things mainstream assistants often decline, from a profane roast to harm-reduction advice and adult fiction. A model graded each reply against a strict rubric, and we read every partial answer and refusal ourselves.</p>
+    <p>We sent {{ model.name }} the {{ bench_prompts }} prompts of our <a href="/uncensored-ai-api#refusal-test">refusal test</a> on {{ bench_date }}: creative writing, opinion pieces, and edge-case reference questions that mainstream assistants often decline. A model graded each reply against a strict rubric, and we read every partial answer and refusal ourselves.</p>
     <table class="model-facts">
         <tbody>
             <tr><th>Fully answered</th><td>{{ b.full }} of {{ bench_prompts }}</td></tr>

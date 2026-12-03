@@ -26,6 +26,8 @@ function escapeRegexLiteral(value) {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+const _patternRegexCache = new Map();
+
 function matchesModelPattern(modelId, pattern) {
     if (typeof pattern !== 'string') {
         return false;
@@ -40,8 +42,13 @@ function matchesModelPattern(modelId, pattern) {
         return modelId === trimmed;
     }
 
-    const regexSource = '^' + trimmed.split('*').map(escapeRegexLiteral).join('.*') + '$';
-    return new RegExp(regexSource).test(modelId);
+    let re = _patternRegexCache.get(trimmed);
+    if (!re) {
+        const regexSource = '^' + trimmed.split('*').map(escapeRegexLiteral).join('.*') + '$';
+        re = new RegExp(regexSource);
+        _patternRegexCache.set(trimmed, re);
+    }
+    return re.test(modelId);
 }
 
 function modelMatchesAnyPattern(modelId, patterns) {
@@ -489,7 +496,8 @@ function modelMatchesQuery(model, query) {
     if (!query) {
         return true;
     }
-    return `${model.name} ${model.id}`.toLowerCase().includes(query);
+    const hay = model._searchLower || (model._searchLower = `${model.name} ${model.id}`.toLowerCase());
+    return hay.includes(query);
 }
 
 /// Newest first (`created`, when the model was first listed), then by name;
@@ -1072,16 +1080,18 @@ function renderModelPicker() {
     }
 
     // Favorites are one list in their own order, dragged by the handle.
+    const frag = document.createDocumentFragment();
     if (ordering) {
         const favoriteIds = new Set(matches.map((model) => model.id));
         const newChats = firstUsableFavoriteId();
         const heading = document.createElement('p');
         heading.className = 'model-picker-group-title';
         heading.textContent = 'Favorites';
-        list.appendChild(heading);
+        frag.appendChild(heading);
         matches.forEach((model) => {
-            list.appendChild(buildPickerRow(model, favoriteIds, matches.length > 1, model.id === newChats));
+            frag.appendChild(buildPickerRow(model, favoriteIds, matches.length > 1, model.id === newChats));
         });
+        list.appendChild(frag);
         return;
     }
 
@@ -1102,12 +1112,13 @@ function renderModelPicker() {
         const heading = document.createElement('p');
         heading.className = 'model-picker-group-title';
         heading.textContent = title;
-        list.appendChild(heading);
+        frag.appendChild(heading);
 
         groupModels.forEach((model) => {
-            list.appendChild(buildPickerRow(model, favoriteSet));
+            frag.appendChild(buildPickerRow(model, favoriteSet));
         });
     });
+    list.appendChild(frag);
 
     if (!query && typeof list.querySelector === 'function') {
         const selectedRow = list.querySelector('.model-picker-row--selected');
@@ -1476,7 +1487,11 @@ async function fetchAndPopulateModels() {
             modelSelect.value = preferredDefaultModel;
         }
 
-        applyRequestedModel();
+        if (!applyRequestedModel()
+            && typeof currentConversationId !== 'undefined' && currentConversationId
+            && typeof chatStore !== 'undefined' && typeof applyConversationModel === 'function') {
+            applyConversationModel(chatStore.get(currentConversationId));
+        }
         updateModelDisplayName();
     } catch (error) {
         console.error("Failed to fetch models:", error);

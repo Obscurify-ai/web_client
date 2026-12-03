@@ -823,10 +823,14 @@ class CodeTurnView {
         this.base = 0;     // parts before this belong to an earlier (continued) turn
         this.working = true;
         this.activityText = '';
+        this._flushes = new Set();
         this.fold = el('details', 'thinking-block turn-fold');
         this.summary = el('summary', null, 'Thinking…');
         this.timeline = el('div', 'turn-timeline');
         this.fold.append(this.summary, this.timeline);
+        this.fold.addEventListener('toggle', () => {
+            if (this.fold.open) this._flushes.forEach((fn) => fn(false));
+        });
         this.outputs = el('div', 'turn-outputs');
         this.answer = el('div', 'turn-answer');
         this.root.append(this.fold, this.outputs, this.answer);
@@ -871,6 +875,7 @@ class CodeTurnView {
     finish() {
         this.working = false;
         this.activityText = '';
+        this._flushes.forEach((fn) => fn(false));
         this.refresh();
     }
 
@@ -880,24 +885,51 @@ class CodeTurnView {
         const text = el('div', 'code-turn-text');
         this.answer.append(text);
         let thought = null;
+        let rafId = null;
+        const paint = (streaming) => {
+            if (part.reasoning.trim()) {
+                if (!thought) {
+                    thought = el('div', 'turn-reasoning');
+                    this.timeline.append(thought);
+                    this.activity('');
+                }
+                if (!streaming || this.fold.open) renderMarkdownIntoElement(thought, part.reasoning);
+                else if (thought.textContent !== part.reasoning) thought.textContent = part.reasoning;
+            }
+            if (part.content.trim()) renderMarkdownIntoElement(text, part.content, { streaming: Boolean(streaming) });
+            else text.textContent = '';
+        };
+        const flush = (streaming) => {
+            if (rafId !== null) {
+                if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+                clearTimeout(rafId);
+                rafId = null;
+            }
+            paint(Boolean(streaming));
+        };
+        const onFlush = (s) => flush(s);
+        this._flushes.add(onFlush);
         return {
             render: (content, reasoning, note) => {
-                if (note) { text.textContent = note; return; }
+                if (note) {
+                    if (rafId !== null) {
+                        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+                        clearTimeout(rafId);
+                        rafId = null;
+                    }
+                    text.textContent = note;
+                    return;
+                }
                 part.content = content || '';
                 part.reasoning = reasoning || '';
-                if (part.reasoning.trim()) {
-                    if (!thought) {
-                        thought = el('div', 'turn-reasoning');
-                        this.timeline.append(thought);
-                        this.activity('');
-                    }
-                    renderMarkdownIntoElement(thought, part.reasoning);
-                }
-                if (part.content.trim()) renderMarkdownIntoElement(text, part.content);
-                else text.textContent = '';
+                if (rafId !== null) return;
+                const tick = () => { rafId = null; paint(true); };
+                if (typeof requestAnimationFrame === 'function' && !document.hidden) rafId = requestAnimationFrame(tick);
+                else rafId = setTimeout(tick, 32);
             },
             // It went on to call tools: what it said first is part of the work.
             fold: () => {
+                flush(false);
                 if (part.content.trim()) {
                     this.timeline.append(text);
                     part.folded = true;
@@ -908,6 +940,12 @@ class CodeTurnView {
             },
             // The step is being asked again from a new history.
             drop: () => {
+                if (rafId !== null) {
+                    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+                    clearTimeout(rafId);
+                    rafId = null;
+                }
+                this._flushes.delete(onFlush);
                 text.remove();
                 if (thought) thought.remove();
                 this.parts.splice(this.parts.indexOf(part), 1);

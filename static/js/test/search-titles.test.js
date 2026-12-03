@@ -61,11 +61,14 @@ describe('Conversation Search & Model Thread Titles', () => {
         global._allModels = [{ id: 'tee/qwen3.8-27b-uncensored' }, { id: 'tee/qwen3.8-27b-uncensored:thinking' }];
         const picked = pickTitleModel('tee/qwen3.8-27b-uncensored:thinking');
         assertEqual(picked.model, 'tee/qwen3.8-27b-uncensored', 'Should switch to non-thinking twin');
-        assertEqual(picked.maxTokens, 80, 'Twin uses compact max_tokens');
+        assertEqual(picked.maxTokens, 1024, 'Twin gets room in case it reasons anyway');
 
         const standalone = pickTitleModel('deepseek/r1:thinking');
         assertEqual(standalone.model, 'deepseek/r1:thinking', 'Keeps model when twin is absent');
-        assertEqual(standalone.maxTokens, 512, 'Gives room for reasoning when no twin exists');
+        assertEqual(standalone.maxTokens, 1024, 'Gives room for reasoning when no twin exists');
+
+        // Claude Opus 5.5 always reasons: at 80 it answered '' (finish length) and was billed.
+        assertEqual(pickTitleModel('anthropic/claude-opus-5.5').maxTokens, 1024, 'Always-reasoning models get room to think');
     });
 
     it('builds initial and post-compaction title prompts with summary and context', () => {

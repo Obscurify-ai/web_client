@@ -112,6 +112,7 @@ function markdownToHtml(markdown) {
 
 const KATEX_BASE = '/static/vendor/katex/0.19.1/';
 let katexLoading = null;
+const katexHtmlCache = new Map();
 
 function loadKatex() {
     if (!katexLoading) {
@@ -144,27 +145,37 @@ function typesetMath(root) {
     }
     spans.forEach((el) => {
         el.setAttribute('data-typeset', '');
+        const display = el.classList.contains('math-display');
         // A wide formula scrolls on its own instead of widening the reply (phones).
-        if (el.classList.contains('math-display')) Object.assign(el.style, { display: 'block', overflowX: 'auto', overflowY: 'hidden' });
-        try {
-            window.katex.render(el.textContent, el, {
-                displayMode: el.classList.contains('math-display'),
-                throwOnError: false,
-                trust: false,
-                strict: 'ignore',
-                maxExpand: 1000,
-                maxSize: 50,
-            });
-        } catch (err) {
-            // Left as TeX.
+        if (display) Object.assign(el.style, { display: 'block', overflowX: 'auto', overflowY: 'hidden' });
+        const tex = el.textContent;
+        const key = (display ? '1:' : '0:') + tex;
+        let html = katexHtmlCache.get(key);
+        if (html === undefined) {
+            try {
+                html = window.katex.renderToString(tex, {
+                    displayMode: display,
+                    throwOnError: false,
+                    trust: false,
+                    strict: 'ignore',
+                    maxExpand: 1000,
+                    maxSize: 50,
+                });
+            } catch (err) {
+                // Left as TeX.
+                return;
+            }
+            if (katexHtmlCache.size >= 500) katexHtmlCache.delete(katexHtmlCache.keys().next().value);
+            katexHtmlCache.set(key, html);
         }
+        el.innerHTML = html;
     });
 }
 
 // Render markdown while keeping <think> blocks as valid <details> HTML.
 // This avoids markdown wrapping <details> in <p> tags, which breaks structure
 // and can hide/disconnect the reasoning text.
-function renderMarkdownWithThinking(markdown) {
+function renderMarkdownWithThinking(markdown, options) {
     const source = String(markdown || '');
     const thinkBlocks = [];
     const webSearchBlocks = [];
@@ -212,7 +223,10 @@ function renderMarkdownWithThinking(markdown) {
         return '<pre>' + escapeHtmlForPre(source) + '</pre>';
     }
 
-    for (const block of thinkBlocks) {
+    const streamCollapsedOnly = Boolean(options && options.streaming);
+    const openedThinking = (options && options.openedThinking) || [];
+    for (let bi = 0; bi < thinkBlocks.length; bi += 1) {
+        const block = thinkBlocks[bi];
         // Web searches sit in the fold too, in the order they happened (before the reasoning).
         let searches = 0;
         block.content = block.content.replace(WEB_SEARCH_TOKEN_REGEX, (fullToken, idx) => {
@@ -226,11 +240,15 @@ function renderMarkdownWithThinking(markdown) {
             ? 'Thinking...'
             : 'Thinking' + (searches ? ' · ' + searches + (searches === 1 ? ' tool call' : ' tool calls') : '');
         let contentHtml;
-        try {
-            contentHtml = markdownToHtml(block.content);
-        } catch (err) {
-            console.warn('converter.makeHtml failed for thinking block; escaping', err);
-            contentHtml = '<pre>' + escapeHtmlForPre(block.content) + '</pre>';
+        if (streamCollapsedOnly && !openedThinking[bi]) {
+            contentHtml = '<pre class="think-streaming">' + escapeHtmlForPre(block.content) + '</pre>';
+        } else {
+            try {
+                contentHtml = markdownToHtml(block.content);
+            } catch (err) {
+                console.warn('converter.makeHtml failed for thinking block; escaping', err);
+                contentHtml = '<pre>' + escapeHtmlForPre(block.content) + '</pre>';
+            }
         }
         const detailsHtml =
             '<details class="thinking-block"><summary>' + summaryText + '</summary>' + contentHtml + '</details>';
@@ -331,7 +349,7 @@ function isSafeMarkdownUrl(url) {
         || normalized.startsWith('#');
 }
 
-function toSafeMarkdownFragment(markdown) {
+function toSafeMarkdownFragment(markdown, options) {
     const fragment = document.createDocumentFragment();
     const markdownText = markdown || '';
 
@@ -341,7 +359,7 @@ function toSafeMarkdownFragment(markdown) {
     }
 
     const parser = new DOMParser();
-    const parsed = parser.parseFromString(renderMarkdownWithThinking(markdownText), 'text/html');
+    const parsed = parser.parseFromString(renderMarkdownWithThinking(markdownText, options), 'text/html');
 
     const appendSafeChildren = (sourceNode, targetNode) => {
         Array.from(sourceNode.childNodes || []).forEach((child) => {
@@ -398,10 +416,22 @@ function toSafeMarkdownFragment(markdown) {
 
 // Thinking blocks start collapsed. A stream re-renders the whole message on
 // every chunk, so keep open whichever ones the reader clicked open.
-function renderMarkdownIntoElement(element, markdown) {
+function renderMarkdownIntoElement(element, markdown, options) {
     const blocks = (el) => Array.from(el.querySelectorAll('details.thinking-block'));
     const opened = blocks(element).map((block) => block.open);
-    element.replaceChildren(toSafeMarkdownFragment(markdown));
+    if (!element.dataset.thinkWatch) {
+        element.dataset.thinkWatch = '1';
+        element.addEventListener('toggle', (e) => {
+            const det = e.target;
+            if (det && det.open && det.classList && det.classList.contains('thinking-block') && det.querySelector('.think-streaming')) {
+                const src = element.dataset.pendingMd;
+                if (src !== undefined) renderMarkdownIntoElement(element, src, { streaming: false });
+            }
+        }, true);
+    }
+    if (options && options.streaming) element.dataset.pendingMd = markdown || '';
+    else delete element.dataset.pendingMd;
+    element.replaceChildren(toSafeMarkdownFragment(markdown, { streaming: Boolean(options && options.streaming), openedThinking: opened }));
     blocks(element).forEach((block, i) => {
         if (opened[i]) block.open = true;
     });

@@ -427,15 +427,37 @@ async function runLocalChatCompletion(messages, uniqueId, responseElement) {
 
     const bak = await getBak();
     let assistantResponse = '';
-
-    for await (const chunk of bak.streamComplete(activeLocalModel, {
-        messages: messages,
-        signal: currentAbortController?.signal
-    })) {
-        if (chunk.done) break;
-        assistantResponse += chunk.content;
+    let rafId = null;
+    const paintLocal = (streaming) => {
         rawContentStore[uniqueId] = assistantResponse;
-        renderMarkdownIntoElement(responseElement, assistantResponse);
+        renderMarkdownIntoElement(responseElement, assistantResponse, { streaming: Boolean(streaming) });
+    };
+    const scheduleLocal = () => {
+        if (rafId !== null) return;
+        const tick = () => { rafId = null; paintLocal(true); };
+        if (typeof requestAnimationFrame === 'function' && (typeof document === 'undefined' || !document.hidden)) {
+            rafId = requestAnimationFrame(tick);
+        } else {
+            rafId = setTimeout(tick, 32);
+        }
+    };
+
+    try {
+        for await (const chunk of bak.streamComplete(activeLocalModel, {
+            messages: messages,
+            signal: currentAbortController?.signal
+        })) {
+            if (chunk.done) break;
+            assistantResponse += chunk.content;
+            scheduleLocal();
+        }
+    } finally {
+        if (rafId !== null) {
+            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+            clearTimeout(rafId);
+            rafId = null;
+        }
+        if (assistantResponse) paintLocal(false);
     }
 
     return assistantResponse;

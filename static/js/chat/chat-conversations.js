@@ -131,6 +131,26 @@ async function finishAnswerBeforeSwitch() {
     isGeneratingResponse = false;
 }
 
+function applyConversationModel(conversation) {
+    if (!conversation || !conversation.model || conversation.model.startsWith('local:')) {
+        return false;
+    }
+    // Sync provider dropdown to show the conversation's provider
+    const providerSelect = document.getElementById('provider-select');
+    const modelData = _allModels.find(m => m.id === conversation.model);
+    if (modelData && providerSelect) {
+        const provider = extractProvider(modelData.name);
+        providerSelect.value = provider || '';
+        populateModelDropdown(providerSelect.value);
+    }
+    const selector = `option[value="${CSS.escape(conversation.model)}"]:not(:disabled)`;
+    if (modelSelect.querySelector(selector)) {
+        modelSelect.value = conversation.model;
+        return true;
+    }
+    return false;
+}
+
 function loadConversation(conversationId, jump) {
     if (isGeneratingResponse) {
         finishAnswerBeforeSwitch().then(() => loadConversation(conversationId, jump));
@@ -144,6 +164,7 @@ function loadConversation(conversationId, jump) {
 
     // Clear current UI
     responseList.innerHTML = '';
+    responseList.style.display = 'none';
     messages = [];
     conversationCompaction = conversation.compaction || null;
     setChatSettings(conversation.settings || {});
@@ -152,28 +173,13 @@ function loadConversation(conversationId, jump) {
 
     // Set the model if available
     if (conversation.model) {
-        if (conversation.model.startsWith('local:')) {
-            // Was a local model - don't change mode, just note it
-            // The messages will work with whatever mode user is in now
-        } else {
-            // Sync provider dropdown to show the conversation's provider
-            const providerSelect = document.getElementById('provider-select');
-            const modelData = _allModels.find(m => m.id === conversation.model);
-            if (modelData) {
-                const provider = extractProvider(modelData.name);
-                providerSelect.value = provider || '';
-                populateModelDropdown(providerSelect.value);
-            }
-            if (modelSelect.querySelector(`option[value="${conversation.model}"]:not(:disabled)`)) {
-                modelSelect.value = conversation.model;
-            }
-        }
+        applyConversationModel(conversation);
         updateModelDisplayName();
     }
 
     // Restore messages (deep copy to avoid reference issues)
-    messages = JSON.parse(JSON.stringify(conversation.messages));
     currentConversationSeen = JSON.stringify(conversation.messages);
+    messages = JSON.parse(currentConversationSeen);
 
     // Fallback model label for older conversations without per-message labels
     let fallbackModelLabel = null;
@@ -240,7 +246,10 @@ function loadConversation(conversationId, jump) {
             document.getElementById('response-list').style.display = 'block';
             document.getElementById('welcome-message').style.display = 'none';
         }
+        responseList.style.display = 'block';
         switchToChatInputs();
+    } else {
+        responseList.style.display = '';
     }
 
     renderConversationsList();

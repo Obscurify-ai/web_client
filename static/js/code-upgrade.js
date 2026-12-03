@@ -5,10 +5,9 @@
 //
 // The whole switch happens in this dialog, on whatever page it opens on:
 //   1. "Enable encrypted sync?"  Not now / Generate New Account Code
-//   2. the new code, made here (never sent), to write down: Copy, "I've written it down", Convert
-//   3. Convert: only the code's account key goes to POST /account_number/rotate; synced chats
-//      move to the new code (chat-sync.js) and sync turns on
-//   4. Done
+//   2. Confirm: Cancel / Convert (POST /account_number/rotate generates a unique code server-side)
+//   3. Done: shows the new code once with Copy, "I've written it down", Done; synced chats move to
+//      the new code (chat-sync.js) and sync turns on
 //
 // A browser that signed in before the account got its code on another device (GET /private_setup
 // `new_code`) is asked for that code instead, once, to sync here; it is never offered another.
@@ -87,70 +86,68 @@
         go.focus();
     }
 
-    async function generate() {
+    function generate() {
         const d = dialog();
-        if (!window.PrivateSessions) {
-            step(d, 'Couldn\'t make a code', el('p', { textContent: 'Your browser couldn\'t load what makes account codes. Reload the page and try again.' }),
-                el('div', { className: 'row' }, closeButton(d)));
-            return;
-        }
-        const code = await PrivateSessions.newCode();
-        const saved = el('input', { type: 'checkbox', id: 'code-upgrade-saved' });
         const cancel = el('button', { type: 'button', id: 'code-upgrade-cancel', className: 'quiet', textContent: 'Cancel' });
-        const convert = el('button', { type: 'button', id: 'code-upgrade-convert', className: 'go', textContent: 'Convert', disabled: true });
+        const convert = el('button', { type: 'button', id: 'code-upgrade-convert', className: 'go', textContent: 'Convert' });
         const error = el('p', { id: 'code-upgrade-error', hidden: true });
-        saved.addEventListener('change', () => { convert.disabled = !saved.checked; });
         cancel.addEventListener('click', () => shut(d));
-        convert.addEventListener('click', () => switchTo(d, code, { convert, cancel, saved, error }));
-        step(d, 'Your new account code',
-            el('p', { textContent: 'Write it down. It replaces your account number when you press Convert, and we can\'t show it to you again.' }),
-            codeBox(code),
-            el('label', {}, saved, 'I\'ve written down my account code'),
+        convert.addEventListener('click', () => switchTo(d, { convert, cancel, error }));
+        step(d, 'Switch to an account code?',
+            el('p', { textContent: 'Your old account number will stop signing in immediately. We\'ll generate a new 20-character account code for you to write down — we can\'t show it again.' }),
             error,
             el('div', { className: 'row' }, cancel, convert));
+        convert.focus();
     }
 
-    async function switchTo(d, code, ui) {
+    async function switchTo(d, ui) {
         ui.convert.disabled = true;
         ui.cancel.disabled = true;
-        ui.saved.disabled = true;
         ui.convert.textContent = 'Converting…';
         ui.error.hidden = true;
         d.dataset.busy = '1';
         try {
-            const keys = await PrivateSessions.keysOf(code);
             const res = await fetch('/account_number/rotate', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ account_key: keys.loginKey }),
+                body: '{}',
             });
             const data = await res.json().catch(() => ({}));
-            if (!res.ok || data.error) {
-                throw new Error(res.status === 401 ? 'You\'re signed out. Sign in again, then convert.' : (data.error || 'The server said no (' + res.status + ').'));
+            if (!res.ok || data.error || !data.account_number) {
+                const msg = res.status === 401
+                    ? 'You\'re signed out. Sign in again, then convert.'
+                    : res.status === 429
+                        ? 'Too many tries. Wait a minute and try again.'
+                        : (data.error || 'The server said no (' + res.status + ').');
+                throw new Error(msg);
             }
+            const code = data.account_number;
             // Synced chats move to the new code first (devices on the old one stop), then sync is on.
-            if (window.ChatSync) {
+            if (window.ChatSync && window.PrivateSessions && PrivateSessions.wasmWorks()) {
+                const keys = await PrivateSessions.keysOf(code);
                 await Promise.resolve(ChatSync.moveTo(keys.seed)).catch((e) => console.warn('chat sync: could not move to the new code', e));
             }
-            PrivateSessions.setAccountKind('code');
+            if (window.PrivateSessions) PrivateSessions.setAccountKind('code');
             window.dispatchEvent(new Event('chatsync-available'));
             window.dispatchEvent(new Event('account-code-converted'));
             if (window.ChatSync && ChatSync.on()) ChatSync.syncNow();
             delete d.dataset.busy;
-            const done = el('button', { type: 'button', id: 'code-upgrade-done', className: 'go', textContent: 'Done' });
+            const saved = el('input', { type: 'checkbox', id: 'code-upgrade-saved' });
+            const done = el('button', { type: 'button', id: 'code-upgrade-done', className: 'go', textContent: 'Done', disabled: true });
+            saved.addEventListener('change', () => { done.disabled = !saved.checked; });
             done.addEventListener('click', () => shut(d));
             step(d, 'Encrypted sync is on',
-                el('p', { textContent: 'Sign in with this account code from now on; your old number no longer works. Devices already signed in stay signed in: enter the code there once to sync them. Your API keys keep working.' }),
+                el('p', { textContent: 'Sign in with this account code from now on; your old number no longer works. Save it now: we can\'t show it again. Devices already signed in stay signed in: enter the code there once to sync them. Your API keys keep working.' }),
                 codeBox(code),
+                el('label', {}, saved, 'I\'ve written down my account code'),
                 el('div', { className: 'row' }, done));
-            done.focus();
+            saved.focus();
         } catch (e) {
             delete d.dataset.busy;
             ui.convert.textContent = 'Convert';
             ui.convert.disabled = false;
             ui.cancel.disabled = false;
-            ui.saved.disabled = false;
             ui.error.textContent = e.message;
             ui.error.hidden = false;
         }
@@ -211,12 +208,6 @@
             input, error,
             el('div', { className: 'row' }, later, go));
         input.focus();
-    }
-
-    function closeButton(d) {
-        const b = el('button', { type: 'button', className: 'quiet', textContent: 'Close' });
-        b.addEventListener('click', () => shut(d));
-        return b;
     }
 
     window.CodeUpgrade = {

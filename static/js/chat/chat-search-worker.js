@@ -1,7 +1,7 @@
 // chat-search-worker.js — Off-thread BM25 + BAAI/bge-small-en-v1.5 semantic search over
 // saved conversations (static/vendor/chatsearch, built from obscurify-android/src/search.rs).
-importScripts('/static/vendor/chatsearch/chatsearch.js?v=1');
-const ready = wasm_bindgen({ module_or_path: '/static/vendor/chatsearch/chatsearch_bg.wasm?v=1' });
+importScripts('/static/vendor/chatsearch/chatsearch.js?v=2');
+const ready = wasm_bindgen({ module_or_path: '/static/vendor/chatsearch/chatsearch_bg.wasm?v=2' });
 
 let backfillTimer = null;
 let sinceFlush = 0;

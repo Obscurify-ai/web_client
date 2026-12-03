@@ -24,6 +24,7 @@ const ChatSearch = (function () {
     let latestHits = null;
     let onUpdate = null;
     let syncTimer = null;
+    const convDocCache = typeof WeakMap === 'function' ? new WeakMap() : null;
 
     function tokenize(s) {
         return String(s || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
@@ -54,30 +55,55 @@ const ChatSearch = (function () {
         return text;
     }
 
-    function toDocs(conversations) {
+    function convVer(c) {
+        const raw = c.messages || [];
+        const last = raw.length ? raw[raw.length - 1] : null;
+        const lastLen = last && typeof last.content === 'string' ? last.content.length : (last && last.display ? last.display.length : 0);
+        return `${c.updatedAt || c.createdAt || 0}:${c.title || ''}:${raw.length}:${lastLen}`;
+    }
+
+    function toDocs(conversations, includeLower) {
         const docs = [];
         for (const c of conversations || []) {
             if (!c || !c.id) continue;
-            const msgs = [];
-            const raw = c.messages || [];
-            for (let i = 0; i < raw.length; i++) {
-                const m = raw[i];
-                if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue;
-                const text = cleanMsgText(m);
-                if (!text) continue;
-                msgs.push({
-                    idx: i,
-                    you: m.role === 'user',
-                    text,
-                    at: Number(m.at || c.updatedAt || c.createdAt || 0),
-                });
+            const ver = convVer(c);
+            let cached = convDocCache && convDocCache.get(c);
+            if (!cached || cached.ver !== ver) {
+                const msgs = [];
+                const raw = c.messages || [];
+                for (let i = 0; i < raw.length; i++) {
+                    const m = raw[i];
+                    if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue;
+                    const text = cleanMsgText(m);
+                    if (!text) continue;
+                    msgs.push({
+                        idx: i,
+                        you: m.role === 'user',
+                        text,
+                        textLower: text.toLowerCase(),
+                        at: Number(m.at || c.updatedAt || c.createdAt || 0),
+                    });
+                }
+                const title = c.title || '';
+                cached = {
+                    ver,
+                    workerDoc: {
+                        id: c.id,
+                        title,
+                        updated: Number(c.updatedAt || c.createdAt || 0),
+                        messages: msgs.map(({ idx, you, text, at }) => ({ idx, you, text, at })),
+                    },
+                    rankDoc: {
+                        id: c.id,
+                        title,
+                        titleLower: title.toLowerCase(),
+                        updated: Number(c.updatedAt || c.createdAt || 0),
+                        messages: msgs,
+                    },
+                };
+                if (convDocCache) convDocCache.set(c, cached);
             }
-            docs.push({
-                id: c.id,
-                title: c.title || '',
-                updated: Number(c.updatedAt || c.createdAt || 0),
-                messages: msgs,
-            });
+            docs.push(includeLower ? cached.rankDoc : cached.workerDoc);
         }
         return docs;
     }
@@ -87,7 +113,7 @@ const ChatSearch = (function () {
     function keywordRank(q, conversations, recent) {
         q = String(q || '').trim();
         if (!q) return [];
-        const docs = toDocs(conversations);
+        const docs = toDocs(conversations, true);
         if (!docs.length) return [];
         const uniq = [...new Set(tokenize(q))];
         const content = uniq.filter((t) => !STOP.has(t));
@@ -104,7 +130,7 @@ const ChatSearch = (function () {
         for (const d of docs) {
             const hits = [];
             for (const m of d.messages) {
-                const l = m.text.toLowerCase();
+                const l = m.textLower !== undefined ? m.textLower : m.text.toLowerCase();
                 totalMsgs++;
                 totalLen += l.length;
                 let any = false;
@@ -119,7 +145,7 @@ const ChatSearch = (function () {
                     tf.forEach((c, i) => { if (c) df.set(ts[i], df.get(ts[i]) + 1); });
                 }
             }
-            const tl = d.title.toLowerCase();
+            const tl = d.titleLower !== undefined ? d.titleLower : d.title.toLowerCase();
             const ttf = ts.map((t) => countPrefix(tl, t));
             if (hits.length || ttf.some(Boolean)) per.push([d, hits, ttf]);
         }
@@ -182,7 +208,7 @@ const ChatSearch = (function () {
     function ensureWorker() {
         if (worker || typeof Worker !== 'function') return worker;
         try {
-            worker = new Worker('/static/js/chat/chat-search-worker.js?v=2');
+            worker = new Worker('/static/js/chat/chat-search-worker.js?v=3');
         } catch (_e) {
             worker = null;
             return null;
@@ -369,16 +395,19 @@ const ChatTitles = (function () {
     }
 
     // Prefer the non-thinking twin of a `:thinking` model so naming doesn't spend reasoning tokens.
+    // The cap leaves room to think: some models always reason first (Claude Opus 5.5 spends
+    // ~200-300 tokens on a retitle) and at a small cap answer nothing yet are billed. A model
+    // that doesn't reason stops after the title (~20 tokens), so the cap costs it nothing.
+    const TITLE_MAX_TOKENS = 1024;
     function pickTitleModel(model) {
         if (!model || model.startsWith('local:')) return { model, maxTokens: 60 };
         if (model.endsWith(':thinking')) {
             const base = model.slice(0, -':thinking'.length);
             if (typeof _allModels !== 'undefined' && _allModels.some((m) => m.id === base)) {
-                return { model: base, maxTokens: 80 };
+                return { model: base, maxTokens: TITLE_MAX_TOKENS };
             }
-            return { model, maxTokens: 512 };
         }
-        return { model, maxTokens: 80 };
+        return { model, maxTokens: TITLE_MAX_TOKENS };
     }
 
     async function askEncrypted(model, prompt, maxTokens, convId, signal) {

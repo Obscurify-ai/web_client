@@ -50,7 +50,10 @@ pub fn export_vectors() -> Vec<u8> {
 
 #[wasm_bindgen]
 pub fn set_docs(docs_json: &str) -> bool {
-    let docs: Vec<Doc> = serde_json::from_str(docs_json).unwrap_or_default();
+    let mut docs: Vec<Doc> = serde_json::from_str(docs_json).unwrap_or_default();
+    for d in &mut docs {
+        d.prepare();
+    }
     let keep: HashSet<String> = docs.iter().map(|d| d.id.clone()).collect();
     STATE.with(|s| {
         let mut st = s.borrow_mut();

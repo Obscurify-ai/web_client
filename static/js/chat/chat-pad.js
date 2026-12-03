@@ -10,6 +10,7 @@
     }
     const hex = () => HEX[byte() & 15];
     const group = () => Array.from({ length: 4 }, hex).join('');
+    let cipherTimer = null;
 
     // A palette per visit: three hues spread round the wheel from a random start, never the
     // orange-brown band (it reads as rust on black). Each lit group takes one, a little off.
@@ -47,9 +48,13 @@
     // It is the only waiting sign, so it keeps changing even with reduced motion: nothing moves,
     // the bytes change in place, and frozen bytes read as a stuck page (Linux and Windows report
     // reduced motion whenever desktop animations are off).
-    setInterval(() => {
+    const updateCipherTail = () => {
         const tail = document.querySelector('.cipher-tail');
         if (typeof isGeneratingResponse === 'undefined' || !isGeneratingResponse) {
+            if (cipherTimer !== null) {
+                clearInterval(cipherTimer);
+                cipherTimer = null;
+            }
             if (tail) tail.remove();
             return;
         }
@@ -61,7 +66,16 @@
         el.setAttribute('aria-hidden', 'true');
         el.textContent = group() + ' ' + group() + ' ' + group() + ' ';
         if (el.parentElement !== reply) reply.append(el);
-    }, 110);
+    };
+    window.syncCipherTail = () => {
+        if (typeof isGeneratingResponse === 'undefined' || !isGeneratingResponse) {
+            updateCipherTail();
+            return;
+        }
+        updateCipherTail();
+        if (cipherTimer === null) cipherTimer = setInterval(updateCipherTail, 110);
+    };
+    window.syncCipherTail();
 
     // The headline resolves on load and again each time the landing comes back (New chat), so
     // a visit that opens on a saved chat still sees it build. It plays with reduced motion too:

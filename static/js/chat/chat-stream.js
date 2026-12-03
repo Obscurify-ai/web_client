@@ -143,7 +143,9 @@ async function readChatReply(response, { responseElement, uniqueId, prompt, mode
         }
     };
 
-    const updateAssistantRender = (thinkingComplete) => {
+    let pendingThinkComplete = false;
+    let rafId = null;
+    const renderNow = (thinkingComplete, streaming) => {
         try {
             assistantResponse = buildAssistantResponseMarkdown(
                 assistantContent,
@@ -154,13 +156,37 @@ async function readChatReply(response, { responseElement, uniqueId, prompt, mode
             rawContentStore[uniqueId] = assistantResponse;
             partial.content = assistantContent;
             partial.display = assistantResponse;
-            renderMarkdownIntoElement(responseElement, assistantResponse);
+            renderMarkdownIntoElement(responseElement, assistantResponse, { streaming: Boolean(streaming) });
         } catch (err) {
             console.warn('updateAssistantRender failed; falling back to plain text', err);
             const raw = String(assistantContent || '');
             rawContentStore[uniqueId] = raw;
             responseElement.textContent = raw;
         }
+    };
+    const cancelPendingRender = () => {
+        if (rafId !== null) {
+            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+            clearTimeout(rafId);
+            rafId = null;
+        }
+    };
+    const scheduleAssistantRender = (thinkingComplete) => {
+        pendingThinkComplete = Boolean(thinkingComplete);
+        if (rafId !== null) return;
+        const tick = () => {
+            rafId = null;
+            renderNow(pendingThinkComplete, true);
+        };
+        if (typeof requestAnimationFrame === 'function' && (typeof document === 'undefined' || !document.hidden)) {
+            rafId = requestAnimationFrame(tick);
+        } else {
+            rafId = setTimeout(tick, 32);
+        }
+    };
+    const flushAssistantRender = (thinkingComplete) => {
+        cancelPendingRender();
+        renderNow(thinkingComplete !== undefined ? thinkingComplete : pendingThinkComplete, false);
     };
 
     while (!done) {
@@ -188,10 +214,12 @@ async function readChatReply(response, { responseElement, uniqueId, prompt, mode
                             // Refused as too long: thrown after the stream, where it compacts
                             // and sends again (this try swallows parse errors).
                             if (typeof contextTooLong === 'function' && contextTooLong(message) && !compactRetried.has(uniqueId)) {
+                                cancelPendingRender();
                                 overflowMessage = message;
                                 done = true;
                                 break;
                             }
+                            cancelPendingRender();
                             clearInterval(loadInterval);
                             setErrorForResponse(responseElement, message, prompt, uniqueId);
                             done = true;
@@ -220,7 +248,7 @@ async function readChatReply(response, { responseElement, uniqueId, prompt, mode
                             }
                             assistantContent = mergeStreamingText(assistantContent, content);
                             assistantReasoning = mergeStreamingText(assistantReasoning, reasoning);
-                            updateAssistantRender(assistantContent.length > 0);
+                            scheduleAssistantRender(assistantContent.length > 0);
                         }
                     } catch (parseError) {
                         // Ignore parse errors for incomplete chunks
@@ -256,33 +284,35 @@ async function readChatReply(response, { responseElement, uniqueId, prompt, mode
                     }
                     assistantContent = mergeStreamingText(assistantContent, content);
                     assistantReasoning = mergeStreamingText(assistantReasoning, reasoning);
-                    updateAssistantRender(assistantContent.length > 0);
+                    scheduleAssistantRender(assistantContent.length > 0);
                 }
             } catch (e) { /* ignore */ }
         }
     }
 
-    if (overflowMessage) throw new Error(overflowMessage);
+    if (overflowMessage) {
+        cancelPendingRender();
+        throw new Error(overflowMessage);
+    }
     // The connection closed before anything came and without [DONE]: say so, with Retry, rather
     // than leave the "..." as if that were the answer.
     if (!sawDone && !assistantContent && !assistantReasoning) {
+        cancelPendingRender();
         throw new Error('The connection dropped before an answer came. Try again.');
     }
 
     // Close a still-open thinking block if stream ended before content appeared.
-    if (assistantReasoning && assistantContent.length === 0) {
-        updateAssistantRender(true);
-    }
+    flushAssistantRender(assistantContent.length > 0 || Boolean(assistantReasoning));
     // The model's own filter stopped it before it said anything: say so, not a blank reply.
     const refused = finishReason === 'content_filter' || finishReason === 'refusal';
     if (refused && !assistantContent.trim()) {
         clearInterval(loadInterval);
         assistantContent = '*The model declined to answer this.*';
-        updateAssistantRender(true);
+        flushAssistantRender(true);
     }
     if (finishReason === 'length' && response.headers.get('x-session-rest')) {
         assistantContent += (assistantContent ? '\n\n' : '') + BALANCE_ENDED;
-        updateAssistantRender(true);
+        flushAssistantRender(true);
     }
     if (refused && suggestion && typeof showRefusalSuggestion === 'function') {
         showRefusalSuggestion(responseElement, suggestion, prompt);

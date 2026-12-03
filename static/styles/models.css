@@ -70,6 +70,7 @@
     font-size: 0.88rem;
     text-decoration: none;
     white-space: nowrap;
+    touch-action: manipulation;
 }
 .models-chip span { color: #777; font-size: 0.8rem; }
 .models-chip:hover { border-color: #3d3d3d; color: #fff; }
@@ -107,6 +108,10 @@
     border-radius: 12px;
     transition: border-color 0.15s;
 }
+.model-card:not([hidden]) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 230px;
+}
 .model-card:hover { border-color: rgba(0, 217, 126, 0.45); }
 .model-card--down { opacity: 0.65; }
 .model-card h3 { margin: 0; font-size: 1.05rem; line-height: 1.35; }
@@ -116,7 +121,7 @@
     margin: 0;
     font: 0.78rem var(--mono);
     color: #6f6f6f;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
 }
 .model-card-line { margin: 0.1rem 0 0; font-size: 0.93rem; line-height: 1.55; color: #bdbdbd; }
 

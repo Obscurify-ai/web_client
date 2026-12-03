@@ -503,8 +503,51 @@
     .key-limit-btn { margin-top: 6px; padding: 0; background: none; border: 0; color: var(--accent-color); font: inherit; font-size: 0.88rem; cursor: pointer; text-decoration: underline; }
     .scrub-toggle input { margin-top: 2px; accent-color: var(--accent-color); }
     .scrub-all { margin-top: 14px; }
-    .transactions-section h3 {
+    .transactions-section h3,
+    .usage-section h3 {
         margin-bottom: 16px;
+    }
+
+    .usage-sub-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+    }
+
+    .usage-sub-header h4 {
+        color: #fff;
+        margin: 0;
+        font-size: 1rem;
+    }
+
+    .usage-note {
+        color: #888;
+        font-size: 0.84rem;
+        line-height: 1.5;
+        margin: 16px 0 0 0;
+    }
+
+    .api-usage-block {
+        margin-top: 4px;
+    }
+
+    #subUsageBlock:not([hidden]) + .api-usage-block {
+        border-top: 1px solid var(--border-color);
+        padding-top: 20px;
+    }
+
+    .usage-stat .stat-sub {
+        color: #888;
+        font-size: 0.78rem;
+        margin-top: 4px;
+    }
+
+    .usage-model {
+        white-space: normal !important;
+        word-break: break-word;
     }
 
     .spend-tabs {
@@ -587,7 +630,8 @@
         color: #f87171;
     }
 
-    .transactions-section .pagination {
+    .transactions-section .pagination,
+    .usage-section .pagination {
         justify-content: flex-end;
         align-items: center;
     }
@@ -598,21 +642,32 @@
         margin-right: auto;
     }
 
-    .transactions-section .page-link.disabled {
+    .transactions-section .page-link.disabled,
+    .usage-section .page-link.disabled {
         opacity: 0.35;
         pointer-events: none;
     }
 
-    .transactions-section td {
+    .transactions-section td,
+    .usage-section td {
         white-space: nowrap;
     }
 
-    .transactions-section td .spend-sub {
+    .transactions-section td .spend-sub,
+    .usage-section td .spend-sub {
         white-space: normal;
     }
 
+    .spend-amount-stack {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 2px;
+    }
+
     @media (max-width: 480px) {
-        .transactions-section {
+        .transactions-section,
+        .usage-section {
             padding: 18px 14px;
         }
 
@@ -627,7 +682,9 @@
         }
 
         .transactions-section .table th,
-        .transactions-section .table td {
+        .transactions-section .table td,
+        .usage-section .table th,
+        .usage-section .table td {
             padding: 0.7rem 0.35rem;
         }
 
@@ -640,7 +697,8 @@
             font-size: 0.75rem;
         }
 
-        .transactions-section td.spend-when {
+        .transactions-section td.spend-when,
+        .usage-section td.spend-when {
             white-space: normal;
         }
     }
@@ -1182,14 +1240,11 @@
             <p style="color: #aaa; margin: 6px 0 0 0; font-size: 0.88rem;" id="newAccountNumberReason">Sign in with it from now on. Save it now: we only keep a scrambled copy and can't show it again.</p>
             <div class="account-number-display" id="newAccountNumber" title="Tap to copy" style="cursor: pointer;"></div>
             <p id="newAccountNumberTap" style="color: #9aa1aa; font-size: 0.8rem; text-align: center; margin: -4px 0 12px;">Tap the code to copy it.</p>
-            <!-- A new code made here: saved first, then switched to (the old number keeps working until then). -->
-            <div id="switchWordsConfirm" style="display: none;">
-                <label style="display: flex; gap: 8px; align-items: center; justify-content: center; color: #ccc; font-size: 0.88rem; margin-bottom: 12px; cursor: pointer;">
-                    <input type="checkbox" id="switchWordsSaved"> I've written down my account code
-                </label>
+            <!-- Confirmation before requesting a new unique code from the server. -->
+            <div id="switchWordsConfirm" style="display: none; margin-top: 12px;">
                 <div style="display: flex; gap: 8px; justify-content: flex-end;">
                     <button type="button" class="btn btn-secondary" id="switchWordsCancelBtn" style="padding: 8px 16px;">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="switchWordsGoBtn" style="padding: 8px 16px;" disabled>Switch</button>
+                    <button type="button" class="btn btn-primary" id="switchWordsGoBtn" style="padding: 8px 16px;">Switch</button>
                 </div>
             </div>
             <div id="newAccountNumberButtons" style="display: flex; gap: 8px; justify-content: center;">
@@ -1417,6 +1472,72 @@
     {% endif %}
 
     {% if logged_in %}
+    <!-- Usage Section (separate from Transaction History accounting) -->
+    <div class="account-card usage-section" id="usageSection">
+        <h3>Usage</h3>
+
+        <div id="subUsageBlock" hidden>
+            <div class="usage-sub-header">
+                <h4>Subscription</h4>
+                <span class="spend-sub" id="subUsagePeriod">Current billing period</span>
+            </div>
+            <div class="usage-stats">
+                <div class="usage-stat">
+                    <div class="stat-label">Included Credit Used</div>
+                    <div class="stat-value" id="creditUsed">$0</div>
+                    <div class="stat-sub" id="creditBreakdown" hidden></div>
+                </div>
+                <div class="usage-stat">
+                    <div class="stat-label">Included Credit Left</div>
+                    <div class="stat-value" id="creditLeft">$0</div>
+                </div>
+                <div class="usage-stat" id="usageWeekStat" hidden>
+                    <div class="stat-label">This Week</div>
+                    <div class="stat-value" id="usageWeek">$0</div>
+                </div>
+                <div class="usage-stat" id="usage5hStat" hidden>
+                    <div class="stat-label">These 5 Hours</div>
+                    <div class="stat-value" id="usage5h">$0</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="api-usage-block" id="apiUsageBlock">
+            <div class="usage-sub-header">
+                <h4>Direct API</h4>
+                <span class="spend-sub" id="apiUsageTotals"></span>
+            </div>
+            <div class="spend-tabs" role="tablist" id="usageTabs">
+                <button type="button" class="pill active" data-view="day" role="tab">Daily</button>
+                <button type="button" class="pill" data-view="week" role="tab">Weekly</button>
+                <button type="button" class="pill" data-view="month" role="tab">Monthly</button>
+                <button type="button" class="pill" data-view="all" role="tab">All time</button>
+            </div>
+            <div class="spend-heading" id="usageHeading" style="display: none;"></div>
+            <div class="table-container">
+                <table class="table">
+                    <thead id="usageTableHead"></thead>
+                    <tbody id="usageTableBody">
+                        <tr>
+                            <td colspan="3" class="empty-state">Loading usage...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <nav>
+                <ul class="pagination">
+                    <li class="spend-page-info" id="usagePageInfo"></li>
+                    <li><a class="page-link" href="#" id="usageBack" style="display: none;">Back</a></li>
+                    <li><a class="page-link" href="#" id="usagePrevPage">Newer</a></li>
+                    <li><a class="page-link" href="#" id="usageNextPage">Older</a></li>
+                </ul>
+            </nav>
+            <p class="usage-note">Payments made with blind vouchers cannot be included in usage history. Only voucher purchases are recorded in transactions.</p>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if logged_in %}
     <!-- Subscription Tier Section -->
     <div class="account-card tier-section" id="tierSection">
         <h3>Subscription</h3>
@@ -1428,33 +1549,6 @@
                 <div class="tier-label" id="proTrialNote" style="display: none; margin-top: 4px;"></div>
             </div>
             <div class="tier-price" id="currentTierPrice">$0<span>/mo</span></div>
-        </div>
-
-        <div class="usage-stats">
-            <div class="usage-stat">
-                <div class="stat-label">Input Tokens Used</div>
-                <div class="stat-value" id="inputTokensUsed">0</div>
-            </div>
-            <div class="usage-stat">
-                <div class="stat-label">Output Tokens Used</div>
-                <div class="stat-value" id="outputTokensUsed">0</div>
-            </div>
-            <div class="usage-stat">
-                <div class="stat-label">Included Credit Used</div>
-                <div class="stat-value" id="creditUsed">$0</div>
-            </div>
-            <div class="usage-stat">
-                <div class="stat-label">Included Credit Left</div>
-                <div class="stat-value" id="creditLeft">$0</div>
-            </div>
-            <div class="usage-stat" id="usageWeekStat" hidden>
-                <div class="stat-label">This Week</div>
-                <div class="stat-value" id="usageWeek">$0</div>
-            </div>
-            <div class="usage-stat" id="usage5hStat" hidden>
-                <div class="stat-label">These 5 Hours</div>
-                <div class="stat-value" id="usage5h">$0</div>
-            </div>
         </div>
 
         <p id="feeMoneyNote" hidden style="color: #fbbf24; font-size: 0.85rem; margin: 12px 0 0 0;"></p>
@@ -1597,7 +1691,7 @@
             <button type="button" class="pill active" data-view="day" role="tab">Daily</button>
             <button type="button" class="pill" data-view="week" role="tab">Weekly</button>
             <button type="button" class="pill" data-view="month" role="tab">Monthly</button>
-            <button type="button" class="pill" data-view="all" role="tab">All charges</button>
+            <button type="button" class="pill" data-view="all" role="tab">All time</button>
         </div>
         <div class="spend-heading" id="spendHeading" style="display: none;"></div>
         <div class="table-container">
@@ -2239,66 +2333,72 @@ document.getElementById('dismissAccountNumberBtn').addEventListener('click', fun
     document.getElementById('newAccountNumberNotice').style.display = 'none';
 });
 
-// A new account code: made here and shown first; only once it's saved does the account
-// switch to it (the server gets only its account key). The old number or code, the old
-// API key and other signed-in browsers stop working then.
-var pendingWords = null;
+// A new account code: generated uniquely by the server after confirmation, shown once here.
 document.getElementById('rotateAccountNumberBtn').addEventListener('click', function() {
-    if (!window.PrivateSessions) { alert('Your browser could not load what makes account codes. Reload and try again.'); return; }
-    PrivateSessions.newCode().then(function (code) {
-        pendingWords = code;
-        showCodeIn(document.getElementById('newAccountNumber'), code);
-        document.getElementById('newAccountNumberTitle').textContent = 'Your new account code';
-        var converting = PrivateSessions.accountKind() !== 'code';
-        document.getElementById('newAccountNumberReason').textContent = converting
-            ? 'Write it down. It replaces your account number when you press Convert.'
-            : 'Write it down. It replaces your current account code when you press Switch.';
-        document.getElementById('switchWordsSaved').checked = false;
-        document.getElementById('switchWordsGoBtn').disabled = true;
-        document.getElementById('switchWordsConfirm').style.display = 'block';
-        document.getElementById('newAccountNumberButtons').style.display = 'none';
-        document.getElementById('newAccountNumberNotice').style.display = 'block';
-        document.getElementById('newAccountNumberNotice').scrollIntoView({ block: 'center' });
-    });
-});
-document.getElementById('switchWordsSaved').addEventListener('change', function () {
-    document.getElementById('switchWordsGoBtn').disabled = !this.checked;
+    var converting = !window.PrivateSessions || PrivateSessions.accountKind() !== 'code';
+    document.getElementById('newAccountNumber').textContent = '';
+    document.getElementById('newAccountNumber').style.display = 'none';
+    document.getElementById('newAccountNumberTap').style.display = 'none';
+    document.getElementById('newAccountNumberTitle').textContent = converting
+        ? 'Convert to an account code?'
+        : 'Switch to a new account code?';
+    document.getElementById('newAccountNumberReason').textContent = converting
+        ? 'Your account number will stop signing in immediately. We\'ll generate a new 20-character account code for you to write down — we can\'t show it again.'
+        : 'Your current account code will stop signing in immediately. We\'ll generate a new 20-character account code for you to write down — we can\'t show it again.';
+    document.getElementById('switchWordsGoBtn').disabled = false;
+    document.getElementById('switchWordsConfirm').style.display = 'block';
+    document.getElementById('newAccountNumberButtons').style.display = 'none';
+    document.getElementById('newAccountNumberNotice').style.display = 'block';
+    document.getElementById('newAccountNumberNotice').scrollIntoView({ block: 'center' });
 });
 document.getElementById('switchWordsCancelBtn').addEventListener('click', function () {
-    pendingWords = null;
     document.getElementById('newAccountNumber').textContent = '';
+    document.getElementById('newAccountNumber').style.display = '';
+    document.getElementById('newAccountNumberTap').style.display = '';
     document.getElementById('newAccountNumberNotice').style.display = 'none';
 });
 document.getElementById('switchWordsGoBtn').addEventListener('click', function () {
     var btn = this;
-    var words = pendingWords;
-    if (!words) return;
     btn.disabled = true;
     var label = btn.textContent;
     btn.textContent = label === 'Convert' ? 'Converting…' : 'Switching…';
-    var keys;
-    PrivateSessions.keysOf(words).then(function (k) {
-        keys = k;
-        return authFetch('/account_number/rotate', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ account_key: k.loginKey }) });
+    authFetch('/account_number/rotate', { method: 'POST', headers: getAuthHeaders(), body: '{}' })
+    .then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (data) {
+            return { ok: response.ok, status: response.status, data: data };
+        });
     })
-    .then(function (response) { return response.json(); })
-    .then(function (data) {
-        if (data.error) { btn.textContent = label; btn.disabled = false; alert('Error: ' + data.error); return; }
-        pendingWords = null;
+    .then(function (res) {
+        if (!res.ok || res.data.error || !res.data.account_number) {
+            btn.textContent = label;
+            btn.disabled = false;
+            var msg = res.status === 429
+                ? 'Too many tries. Wait a minute and try again.'
+                : (res.data.error || ('Request failed (' + res.status + ').'));
+            alert('Error: ' + msg);
+            return;
+        }
+        var code = res.data.account_number;
+        showCodeIn(document.getElementById('newAccountNumber'), code);
+        document.getElementById('newAccountNumber').style.display = '';
+        document.getElementById('newAccountNumberTap').style.display = '';
         // Synced chats move to the new code first (chat-sync.js; devices on the old one stop), then
         // it says Done. An account that had a number can sync from now on.
-        var move = window.ChatSync ? ChatSync.moveTo(keys.seed) : Promise.resolve();
+        var move = (window.ChatSync && window.PrivateSessions && PrivateSessions.wasmWorks())
+            ? PrivateSessions.keysOf(code).then(function (k) { return ChatSync.moveTo(k.seed); })
+            : Promise.resolve();
         return Promise.resolve(move).catch(function (e) { console.warn('chat sync: could not move to the new code', e); }).then(function () {
-            PrivateSessions.setAccountKind('code');
+            if (window.PrivateSessions) PrivateSessions.setAccountKind('code');
             renderAccountNumberSection();
             window.dispatchEvent(new Event('chatsync-available'));
             if (window.ChatSync && ChatSync.on()) ChatSync.syncNow();
             fetchUserTokens();
             btn.textContent = label;
+            btn.disabled = false;
             document.getElementById('switchWordsConfirm').style.display = 'none';
             document.getElementById('newAccountNumberButtons').style.display = 'flex';
             document.getElementById('newAccountNumberTitle').textContent = 'Your account code';
-            document.getElementById('newAccountNumberReason').textContent = 'Done. Sign in with this account code from now on; the old one no longer works. Devices already signed in stay signed in (enter the code there once to sync them), and your API keys keep working.';
+            document.getElementById('newAccountNumberReason').textContent = 'Done. Sign in with this account code from now on; the old one no longer works. Save it now: we can\'t show it again. Devices already signed in stay signed in (enter the code there once to sync them), and your API keys keep working.';
         });
     })
     .catch(function (error) {
@@ -2567,29 +2667,42 @@ function fetchAccountTier() {
         }
         setPlanBilling(planBilling);
 
-        // Update usage stats
-        var inputUsed = data.input_tokens_used || 0;
-        var outputUsed = data.output_tokens_used || 0;
-
-        document.getElementById('inputTokensUsed').textContent = formatTokens(inputUsed);
-        document.getElementById('outputTokensUsed').textContent = formatTokens(outputUsed);
+        // Update subscription usage stats in the Usage card
         var includedCredit = data.included_credit || 0;
         var creditUsed = data.credit_used || 0;
-        document.getElementById('creditUsed').textContent =
-            formatDollars(creditUsed) + ' of ' + formatDollars(includedCredit);
-        document.getElementById('creditLeft').textContent =
-            formatDollars(Math.max(0, includedCredit - creditUsed));
-        // Plans that pace their included usage: the weekly and 5-hour windows.
-        [['usage_week', 'usageWeek'], ['usage_5h', 'usage5h']].forEach(function (w) {
-            var win = data[w[0]];
-            document.getElementById(w[1] + 'Stat').hidden = !win;
-            if (!win) return;
-            var text = formatDollars(win.used) + ' of ' + formatDollars(win.limit);
-            if (win.used >= win.limit && win.frees_at) {
-                text += ', resets ' + new Date(win.frees_at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+        var directUsed = data.direct_credit_used || 0;
+        var voucherUsed = data.voucher_credit_used || 0;
+        var subBlock = document.getElementById('subUsageBlock');
+        subBlock.hidden = !(includedCredit > 0);
+        if (includedCredit > 0) {
+            var periodNote = document.getElementById('subUsagePeriod');
+            periodNote.textContent = data.next_charge_date
+                ? 'Resets ' + new Date(data.next_charge_date).toLocaleDateString()
+                : 'Current billing period';
+            document.getElementById('creditUsed').textContent =
+                formatDollars(creditUsed) + ' of ' + formatDollars(includedCredit);
+            var breakdown = document.getElementById('creditBreakdown');
+            if (creditUsed > 0) {
+                var fmtPart = function (n) { return n > 0 && n < 0.01 ? '<$0.01' : formatDollars(n); };
+                breakdown.innerHTML = '<span style="white-space:nowrap">Direct API ' + fmtPart(directUsed) + '</span> · <span style="white-space:nowrap">Private vouchers ' + fmtPart(voucherUsed) + '</span>';
+                breakdown.hidden = false;
+            } else {
+                breakdown.hidden = true;
             }
-            document.getElementById(w[1]).textContent = text;
-        });
+            document.getElementById('creditLeft').textContent =
+                formatDollars(Math.max(0, includedCredit - creditUsed));
+            // Plans that pace their included usage: the weekly and 5-hour windows.
+            [['usage_week', 'usageWeek'], ['usage_5h', 'usage5h']].forEach(function (w) {
+                var win = data[w[0]];
+                document.getElementById(w[1] + 'Stat').hidden = !win;
+                if (!win) return;
+                var text = formatDollars(win.used) + ' of ' + formatDollars(win.limit);
+                if (win.used >= win.limit && win.frees_at) {
+                    text += ', resets ' + new Date(win.frees_at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+                }
+                document.getElementById(w[1]).textContent = text;
+            });
+        }
         // A plan paid only from money added by card or crypto: say so before a renewal that
         // the balance looks able to cover, and isn't.
         var feeNote = document.getElementById('feeMoneyNote');
@@ -2967,7 +3080,8 @@ document.addEventListener('DOMContentLoaded', function () {
     fetchReferralInfo();
     fetchUserTokens();
     var spend = initSpendHistory();
-    window.refreshTransactions = spend.refresh;
+    var apiUsage = initUsageHistory();
+    window.refreshTransactions = function () { spend.refresh(); apiUsage.refresh(); };
 
     // Back from Stripe Checkout.
     (function() {
@@ -3130,8 +3244,9 @@ document.addEventListener('DOMContentLoaded', function () {
         function totalSpent(p) { return Math.max(0, (parseFloat(p.spent) || 0) - (p.cut || 0)); }
         function periodDetail(p) {
             var detail = [];
-            // Wallet money pays for requests nobody can count.
-            if (p.requests && !parseFloat(p.wallet)) detail.push(plural(p.requests, 'request'));
+            var wallet = Math.max(0, (parseFloat(p.wallet) || 0) - (p.cut || 0));
+            if (p.requests) detail.push(plural(p.requests, 'API request'));
+            if (wallet > 0.000005) detail.push('vouchers ' + money(wallet));
             if (parseFloat(p.plan)) detail.push('plan ' + money(p.plan));
             return detail;
         }
@@ -3141,8 +3256,8 @@ document.addEventListener('DOMContentLoaded', function () {
             back.style.display = 'none';
             heading.style.display = 'none';
             head.innerHTML = '<tr><th>' + (view === 'day' ? 'Day' : view === 'week' ? 'Week' : 'Month') +
-                '</th><th class="spend-amount">Spent</th><th class="spend-amount">Added</th></tr>';
-            message('Loading...', 3);
+                '</th><th class="spend-amount">Amount</th></tr>';
+            message('Loading...', 2);
             info.textContent = '';
             var off = state.offset;
             var url = '/transactions/summary?all=true&period=' + view + '&tz=' + encodeURIComponent(tz) +
@@ -3153,26 +3268,28 @@ document.addEventListener('DOMContentLoaded', function () {
                 var periods = (data.periods || []).slice();
                 if (!off) takeOff(periods, held, function (p) { return parseFloat(p.wallet) || 0; }, function (p, cut) { p.cut = cut; });
                 if (periods.length === 0) {
-                    message(state.offset ? 'No older activity' : 'No transactions yet', 3);
+                    message(state.offset ? 'No older activity' : 'No transactions yet', 2);
                     setPager(state.offset > 0, false);
                     return;
                 }
-                var max = 0;
-                periods.forEach(function (p) { max = Math.max(max, totalSpent(p)); });
                 body.innerHTML = '';
                 periods.forEach(function (p) {
                     var spent = totalSpent(p);
                     var added = parseFloat(p.added) || 0;
                     var detail = periodDetail(p);
+                    var amounts = [];
+                    if (added > 0) amounts.push('<div class="spend-credit">+' + esc(money(added)) + '</div>');
+                    if (spent > 0) amounts.push('<div class="spend-debit">−' + esc(money(spent)) + '</div>');
+                    var amountHtml = amounts.length
+                        ? '<div class="spend-amount-stack">' + amounts.join('') + '</div>'
+                        : '<span class="spend-sub">—</span>';
                     var row = document.createElement('tr');
                     row.className = 'spend-row';
-                    row.title = 'Show every charge';
+                    row.title = 'Show transactions';
                     row.innerHTML =
                         '<td>' + esc(periodLabel(view, p.date)) +
                             (detail.length ? '<div class="spend-sub">' + esc(detail.join(' · ')) + '</div>' : '') + '</td>' +
-                        '<td class="spend-amount">' + (spent ? money(spent) : '<span class="spend-sub">—</span>') +
-                            (spent && max ? '<div class="spend-meter"><div class="spend-bar" style="width:' + Math.max(1, Math.round(spent / max * 100)) + '%"></div></div>' : '') + '</td>' +
-                        '<td class="spend-amount' + (added ? ' spend-credit' : '') + '">' + (added ? '+' + money(added) : '<span class="spend-sub">—</span>') + '</td>';
+                        '<td class="spend-amount">' + amountHtml + '</td>';
                     row.addEventListener('click', function () {
                         state.period = p;
                         state.periodOffset = 0;
@@ -3180,9 +3297,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     });
                     body.appendChild(row);
                 });
-                info.textContent = 'Tap a ' + (view === 'day' ? 'day' : view) + ' to see its charges';
+                info.textContent = 'Tap a ' + (view === 'day' ? 'day' : view) + ' to see its transactions';
                 setPager(state.offset > 0, data.has_more);
-            }).catch(function (error) { failed(error, 3); });
+            }).catch(function (error) { failed(error, 2); });
         }
 
         function renderCharges() {
@@ -3192,9 +3309,9 @@ document.addEventListener('DOMContentLoaded', function () {
             head.innerHTML = '<tr><th>Date</th><th>Type</th><th class="spend-amount">Amount</th></tr>';
             if (period) {
                 var parts = [];
-                if (totalSpent(period)) parts.push(money(totalSpent(period)) + ' spent');
+                if (parseFloat(period.added)) parts.push('+' + money(period.added));
+                if (totalSpent(period)) parts.push('−' + money(totalSpent(period)));
                 parts = parts.concat(periodDetail(period));
-                if (parseFloat(period.added)) parts.push('+' + money(period.added) + ' added');
                 heading.innerHTML = '<strong>' + esc(periodLabel(state.view, period.date)) + '</strong><span>' + esc(parts.join(' · ')) + '</span>';
                 heading.style.display = '';
             } else {
@@ -3210,7 +3327,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 var rows = (data.transactions || []).map(function (t) { return Object.assign({}, t); });
                 if (!offset) {
                     takeOff(rows, period ? (period.cut || 0) : held,
-                        function (t) { return /^(voucher_withdrawal|free_to_wallet)$/.test(t.transaction_type) ? -parseFloat(t.amount) : 0; },
+                        function (t) { return /^(voucher_withdrawal|free_to_wallet|plan_to_wallet)$/.test(t.transaction_type) ? -parseFloat(t.amount) : 0; },
                         function (t, cut) { t.amount = String(parseFloat(t.amount) + cut); t.unused = parseFloat(t.amount) > -0.000005; });
                     rows = rows.filter(function (t) { return !t.unused; });
                 }
@@ -3227,13 +3344,15 @@ document.addEventListener('DOMContentLoaded', function () {
                     var amount = parseFloat(t.amount) || 0;
                     var row = document.createElement('tr');
                     // Money moved into a wallet keeps only its day (noon UTC on the server): no time to show.
-                    var noTime = /^(voucher_withdrawal|free_to_wallet)$/.test(t.transaction_type);
+                    var noTime = /^(voucher_withdrawal|free_to_wallet|plan_to_wallet)$/.test(t.transaction_type);
+                    var fromPlan = t.transaction_type === 'plan_to_wallet' || t.transaction_type === 'subscription_usage';
                     var thisYear = when.getFullYear() === new Date().getFullYear();
                     row.innerHTML =
                         '<td class="spend-when">' + esc(noTime ? (dayOnly ? '' : when.toLocaleDateString(undefined, thisYear ? DATE : DATE_YEAR))
                             : dayOnly ? when.toLocaleTimeString(undefined, TIME)
                             : when.toLocaleString(undefined, thisYear ? DATE_TIME : DATE_TIME_YEAR)) + '</td>' +
                         '<td>' + esc(t.label || t.transaction_type) +
+                            (fromPlan ? '<div class="spend-sub">Included in plan</div>' : '') +
                             (t.detail ? '<div class="spend-sub spend-detail" hidden>' + esc('Paid with ' + (t.detail === 'Card' ? 'card' : t.detail === 'Blind voucher' ? 'a blind voucher' : t.detail) +
                                 ' · ' + when.toLocaleString(undefined, DATE_TIME_YEAR)) + '</div>' : '') + '</td>' +
                         '<td class="spend-amount ' + (amount > 0 ? 'spend-credit' : amount < 0 ? 'spend-debit' : '') + '">' + esc(signedMoney(amount)) + '</td>';
@@ -3278,6 +3397,215 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (this.classList.contains('disabled')) return;
                 if (state.period) state.periodOffset = Math.max(0, state.periodOffset + step * CHARGES_PAGE);
                 else state.offset = Math.max(0, state.offset + step * (state.view === 'all' ? CHARGES_PAGE : SUMMARY_PAGE));
+                render();
+            };
+        }
+        prev.addEventListener('click', page(-1));
+        next.addEventListener('click', page(1));
+
+        render();
+        return { refresh: render };
+    }
+
+    // Direct API usage: daily/weekly/monthly/all-time requests, tokens, and spend
+    // (plan-covered and balance-paid). Separate from blind-voucher private chats.
+    function initUsageHistory() {
+        var PAGE = 50;
+        var SUMMARY_PAGE = 31;
+        var TIME = { hour: 'numeric', minute: '2-digit' };
+        var DATE_TIME = { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+        var DATE_TIME_YEAR = { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' };
+        var tz = 'UTC';
+        try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) {}
+        var state = { view: 'day', offset: 0, period: null, periodOffset: 0 };
+        var head = document.getElementById('usageTableHead');
+        var body = document.getElementById('usageTableBody');
+        var heading = document.getElementById('usageHeading');
+        var totalsEl = document.getElementById('apiUsageTotals');
+        var info = document.getElementById('usagePageInfo');
+        var prev = document.getElementById('usagePrevPage');
+        var next = document.getElementById('usageNextPage');
+        var back = document.getElementById('usageBack');
+
+        function esc(text) {
+            var d = document.createElement('div');
+            d.textContent = String(text);
+            return d.innerHTML;
+        }
+        function money(value) {
+            var n = Math.abs(parseFloat(value) || 0);
+            return '$' + n.toFixed(n !== 0 && n < 1 ? 4 : 2);
+        }
+        function localDate(ymd) {
+            var p = ymd.split('-');
+            return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+        }
+        function periodLabel(view, ymd) {
+            var d = localDate(ymd);
+            var sameYear = d.getFullYear() === new Date().getFullYear();
+            if (view === 'month') return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+            var opts = { month: 'short', day: 'numeric' };
+            if (!sameYear) opts.year = 'numeric';
+            if (view === 'week') return 'Week of ' + d.toLocaleDateString(undefined, opts);
+            opts.weekday = 'short';
+            return d.toLocaleDateString(undefined, opts);
+        }
+        function plural(n, word) {
+            return n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's');
+        }
+        function coverageLabel(cov) {
+            if (cov === 'allowance') return 'Plan';
+            if (cov === 'paid') return 'Balance';
+            if (cov === 'free_model') return 'Free';
+            if (cov === 'promo') return 'Promo';
+            if (cov === 'admin') return 'Admin';
+            return cov || '';
+        }
+        function setPager(hasNewer, hasOlder) {
+            prev.classList.toggle('disabled', !hasNewer);
+            next.classList.toggle('disabled', !hasOlder);
+        }
+        function message(text, cols) {
+            body.innerHTML = '<tr><td colspan="' + cols + '" class="empty-state">' + esc(text) + '</td></tr>';
+        }
+        function load(url) {
+            return authFetch(url, { method: 'GET', headers: getAuthHeaders() })
+                .then(function (r) { return r.json(); })
+                .then(function (d) { if (d.error) throw new Error(d.error); return d; });
+        }
+        function failed(error, cols) {
+            if (isSessionExpiredError(error)) return;
+            message('Error: ' + error.message, cols);
+        }
+        function updateTotals(t) {
+            if (!t || !t.requests) {
+                totalsEl.textContent = '';
+                return;
+            }
+            totalsEl.textContent = plural(t.requests, 'request') + ' · ' +
+                formatTokens(t.input_tokens || 0) + ' in / ' + formatTokens(t.output_tokens || 0) + ' out · ' +
+                money(t.cost) + ' all time';
+        }
+
+        function renderSummary() {
+            var view = state.view;
+            back.style.display = 'none';
+            heading.style.display = 'none';
+            head.innerHTML = '<tr><th>' + (view === 'day' ? 'Day' : view === 'week' ? 'Week' : 'Month') +
+                '</th><th class="spend-amount">Tokens</th><th class="spend-amount">Cost</th></tr>';
+            message('Loading...', 3);
+            info.textContent = '';
+            var url = '/usage/summary?period=' + view + '&tz=' + encodeURIComponent(tz) +
+                '&limit=' + SUMMARY_PAGE + '&offset=' + state.offset;
+            load(url).then(function (data) {
+                if (state.view !== view || state.period) return;
+                updateTotals(data.totals);
+                var periods = data.periods || [];
+                if (periods.length === 0) {
+                    message(state.offset ? 'No older usage' : 'No direct API requests yet', 3);
+                    setPager(state.offset > 0, false);
+                    return;
+                }
+                body.innerHTML = '';
+                periods.forEach(function (p) {
+                    var row = document.createElement('tr');
+                    row.className = 'spend-row';
+                    row.title = 'Show requests';
+                    row.innerHTML =
+                        '<td>' + esc(periodLabel(view, p.date)) +
+                            '<div class="spend-sub">' + esc(plural(p.requests, 'request')) + '</div></td>' +
+                        '<td class="spend-amount">' + esc(formatTokens(p.input_tokens) + ' / ' + formatTokens(p.output_tokens)) +
+                            '<div class="spend-sub">in / out</div></td>' +
+                        '<td class="spend-amount">' + esc(money(p.cost)) + '</td>';
+                    row.addEventListener('click', function () {
+                        state.period = p;
+                        state.periodOffset = 0;
+                        renderRequests();
+                    });
+                    body.appendChild(row);
+                });
+                info.textContent = 'Tap a ' + (view === 'day' ? 'day' : view) + ' to see its requests';
+                setPager(state.offset > 0, data.has_more);
+            }).catch(function (error) { failed(error, 3); });
+        }
+
+        function renderRequests() {
+            var period = state.period;
+            var offset = period ? state.periodOffset : state.offset;
+            back.style.display = period ? '' : 'none';
+            head.innerHTML = '<tr><th>Date</th><th>Model</th><th class="spend-amount">Cost</th></tr>';
+            if (period) {
+                var parts = [
+                    money(period.cost),
+                    plural(period.requests, 'request'),
+                    formatTokens(period.input_tokens) + ' in / ' + formatTokens(period.output_tokens) + ' out'
+                ];
+                heading.innerHTML = '<strong>' + esc(periodLabel(state.view, period.date)) + '</strong><span>' + esc(parts.join(' · ')) + '</span>';
+                heading.style.display = '';
+            } else {
+                heading.style.display = 'none';
+            }
+            message('Loading...', 3);
+            var url = '/usage?limit=' + PAGE + '&offset=' + offset;
+            if (period) url += '&from=' + encodeURIComponent(period.from) + '&to=' + encodeURIComponent(period.to);
+            load(url).then(function (data) {
+                var total = data.total || 0;
+                var rows = data.requests || [];
+                if (rows.length === 0) {
+                    message('No direct API requests yet', 3);
+                    info.textContent = '';
+                    setPager(false, false);
+                    return;
+                }
+                var dayOnly = period && state.view === 'day';
+                body.innerHTML = '';
+                rows.forEach(function (r) {
+                    var when = new Date(r.created_at);
+                    var thisYear = when.getFullYear() === new Date().getFullYear();
+                    var sub = [
+                        formatTokens(r.input_tokens) + ' in · ' + formatTokens(r.output_tokens) + ' out',
+                        coverageLabel(r.coverage)
+                    ].filter(Boolean).join(' · ');
+                    var row = document.createElement('tr');
+                    row.innerHTML =
+                        '<td class="spend-when">' + esc(dayOnly ? when.toLocaleTimeString(undefined, TIME)
+                            : when.toLocaleString(undefined, thisYear ? DATE_TIME : DATE_TIME_YEAR)) + '</td>' +
+                        '<td class="usage-model">' + esc(r.model) +
+                            '<div class="spend-sub">' + esc(sub) + '</div></td>' +
+                        '<td class="spend-amount">' + esc(money(r.cost)) + '</td>';
+                    body.appendChild(row);
+                });
+                info.textContent = (offset + 1).toLocaleString() + '–' + (offset + rows.length).toLocaleString() + ' of ' + total.toLocaleString();
+                setPager(offset > 0, offset + rows.length < total);
+            }).catch(function (error) { failed(error, 3); });
+        }
+
+        function render() {
+            if (state.period || state.view === 'all') renderRequests();
+            else renderSummary();
+        }
+
+        document.querySelectorAll('#usageTabs .pill').forEach(function (pill) {
+            pill.addEventListener('click', function () {
+                document.querySelectorAll('#usageTabs .pill').forEach(function (p) { p.classList.remove('active'); });
+                pill.classList.add('active');
+                state.view = pill.dataset.view;
+                state.offset = 0;
+                state.period = null;
+                render();
+            });
+        });
+        back.addEventListener('click', function (e) {
+            e.preventDefault();
+            state.period = null;
+            render();
+        });
+        function page(step) {
+            return function (e) {
+                e.preventDefault();
+                if (this.classList.contains('disabled')) return;
+                if (state.period) state.periodOffset = Math.max(0, state.periodOffset + step * PAGE);
+                else state.offset = Math.max(0, state.offset + step * (state.view === 'all' ? PAGE : SUMMARY_PAGE));
                 render();
             };
         }

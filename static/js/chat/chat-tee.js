@@ -17,7 +17,7 @@ const ENCRYPTED_KEY = 'obscurify_encrypted';
 const LEGACY_VERIFY_KEY = 'obscurify_tee_verify';
 const E2EE_ROUTE = 'e2ee';
 const ENCRYPTED_DEFAULTS = ['tee/glm-5.3', 'tee/glm-5.3-flash'];
-const TEE_VERIFIER_URL = '/static/vendor/tee-verify/tee_verify.js?v=2';
+const TEE_VERIFIER_URL = '/static/vendor/tee-verify/tee_verify.js?v=3';
 const TEE_RECEIPT_WAIT_MS = 20 * 1000;
 // Evidence for "Download evidence", by receipt id, for as long as this page is open.
 const teeEvidence = new Map();
@@ -45,7 +45,7 @@ function encryptedActive() {
 function loadTeeVerifier() {
     if (!teeVerifierPromise) {
         teeVerifierPromise = import(TEE_VERIFIER_URL).then(async (mod) => {
-            await mod.default({ module_or_path: '/static/vendor/tee-verify/tee_verify_bg.wasm?v=2' });
+            await mod.default({ module_or_path: '/static/vendor/tee-verify/tee_verify_bg.wasm?v=3' });
             return mod;
         });
         teeVerifierPromise.catch(() => { teeVerifierPromise = null; });

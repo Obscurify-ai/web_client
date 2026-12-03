@@ -14,18 +14,46 @@
     if (!chips.some((c) => c.dataset.filter === filter)) filter = '';
     search.value = params.get('q') || '';
 
-    function apply() {
+    const items = cards.map((el) => ({
+        el,
+        filters: new Set((el.dataset.filters || '').split(' ').filter(Boolean)),
+        search: el.dataset.search || '',
+        hidden: el.hidden,
+    }));
+    const itemByEl = new Map(items.map((item) => [item.el, item]));
+    const groupData = groups.map((el) => ({
+        el,
+        items: [...el.querySelectorAll('.model-card')].map((card) => itemByEl.get(card)).filter(Boolean),
+        hidden: el.hidden,
+    }));
+    let urlTimer = null;
+    function syncUrl() {
+        const url = new URL(location.href);
+        filter ? url.searchParams.set('filter', filter) : url.searchParams.delete('filter');
+        search.value.trim() ? url.searchParams.set('q', search.value.trim()) : url.searchParams.delete('q');
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+
+    function apply(immediateUrl) {
         const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
         let shown = 0;
-        for (const card of cards) {
-            const inFilter = !filter || card.dataset.filters.split(' ').includes(filter);
-            const text = card.dataset.search;
-            const visible = inFilter && words.every((w) => text.includes(w));
-            card.hidden = !visible;
+        for (const item of items) {
+            const inFilter = !filter || item.filters.has(filter);
+            const visible = inFilter && words.every((w) => item.search.includes(w));
+            const hidden = !visible;
+            if (item.hidden !== hidden) {
+                item.hidden = hidden;
+                item.el.hidden = hidden;
+            }
             if (visible) shown++;
         }
-        for (const group of groups) {
-            group.hidden = !group.querySelector('.model-card:not([hidden])');
+        for (const group of groupData) {
+            const anyVisible = group.items.some((item) => !item.hidden);
+            const hidden = !anyVisible;
+            if (group.hidden !== hidden) {
+                group.hidden = hidden;
+                group.el.hidden = hidden;
+            }
         }
         for (const chip of chips) {
             const on = chip.dataset.filter === filter;
@@ -35,19 +63,22 @@
         empty.hidden = shown > 0;
         count.textContent = filter || words.length ? `${shown} of ${cards.length} models` : '';
 
-        const url = new URL(location.href);
-        filter ? url.searchParams.set('filter', filter) : url.searchParams.delete('filter');
-        search.value.trim() ? url.searchParams.set('q', search.value.trim()) : url.searchParams.delete('q');
-        history.replaceState(null, '', url.pathname + url.search + url.hash);
+        if (urlTimer !== null) clearTimeout(urlTimer);
+        if (immediateUrl) {
+            urlTimer = null;
+            syncUrl();
+        } else {
+            urlTimer = setTimeout(() => { urlTimer = null; syncUrl(); }, 150);
+        }
     }
 
     for (const chip of chips) {
         chip.addEventListener('click', (event) => {
             event.preventDefault();
             filter = chip.dataset.filter;
-            apply();
+            apply(true);
         });
     }
-    search.addEventListener('input', apply);
-    apply();
+    search.addEventListener('input', () => apply(false));
+    apply(true);
 })();

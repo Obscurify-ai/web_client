@@ -63,6 +63,7 @@ function updateActionButton(streaming) {
         newConvIcon.style.display = 'block';
         stopIcon.style.display = 'none';
     }
+    if (typeof window.syncCipherTail === 'function') window.syncCipherTail();
 }
 
 // Action button click handler
