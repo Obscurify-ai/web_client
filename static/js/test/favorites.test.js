@@ -12,14 +12,14 @@ const {
     isFavoriteModel,
     toggleFavoriteModel,
     filterModelsForPicker,
-    MAX_FAVORITE_MODELS,
     FAVORITE_MODELS_STORAGE_KEY
 } = require('../chat/chat-models');
 
 const models = [
-    { id: 'anthropic/claude-opus-4.5', name: 'Anthropic: Claude Opus 4.5', pricing: { prompt: 1, completion: 1 } },
-    { id: 'google/gemini-3.1', name: 'Google: Gemini 3.1', pricing: { prompt: 1, completion: 1 } },
-    { id: 'openai/gpt-5-nano', name: 'OpenAI: GPT-5 Nano', pricing: { prompt: 0, completion: 0 } }
+    { id: 'anthropic/claude-opus-4.5', name: 'Anthropic: Claude Opus 4.5', providers: ['Anthropic'], pricing: { prompt: 1, completion: 1 } },
+    { id: 'google/gemini-3.1', name: 'Google: Gemini 3.1', providers: ['Google'], pricing: { prompt: 1, completion: 1 } },
+    { id: 'openai/gpt-5-nano', name: 'OpenAI: GPT-5 Nano', providers: ['OpenAI'], pricing: { prompt: 0, completion: 0 } },
+    { id: 'z-ai/glm-5.3-flash-uncensored', name: 'GLM 5.3 Flash Uncensored', providers: ['Heabsy', 'Kitani'], pricing: { prompt: 1, completion: 1 } }
 ];
 
 function resetFavorites() {
@@ -36,12 +36,12 @@ describe('Model Favorites Storage', () => {
         assertEqual(isValidFavoriteModelId('a'.repeat(201)), false, 'over-long rejected');
     });
 
-    it('normalizes, dedupes and caps the stored list', () => {
+    it('normalizes and dedupes the stored list without a count cap', () => {
         assertEqual(normalizeFavoriteModels(['a/b', 'a/b', ' c/d ']), ['a/b', 'c/d'], 'dupes and padding removed');
         assertEqual(normalizeFavoriteModels('not-an-array'), [], 'non-array rejected');
 
-        const many = Array.from({ length: MAX_FAVORITE_MODELS + 5 }, (_, i) => `m/${i}`);
-        assertEqual(normalizeFavoriteModels(many).length, MAX_FAVORITE_MODELS, 'capped at the max');
+        const many = Array.from({ length: 50 }, (_, i) => `m/${i}`);
+        assertEqual(normalizeFavoriteModels(many), many, 'all favorites kept without cap');
     });
 
     it('toggles a favorite on and off, persisting it', () => {
@@ -73,14 +73,25 @@ describe('Model Favorites Storage', () => {
         );
     });
 
-    it('refuses to exceed the favorites limit', () => {
+    it('allows favoriting more than 20 models and keeps the cookie within browser size limits', () => {
         resetFavorites();
 
-        for (let i = 0; i < MAX_FAVORITE_MODELS; i++) {
+        for (let i = 0; i < 35; i++) {
             assertEqual(toggleFavoriteModel(`m/${i}`), 'added', `added m/${i}`);
         }
-        assertEqual(toggleFavoriteModel('m/extra'), 'limit', 'extra favorite refused at the limit');
-        assertEqual(isFavoriteModel('m/extra'), false, 'refused favorite is not stored');
+        assertEqual(isFavoriteModel('m/34'), true, '35th favorite stored');
+        assertEqual(JSON.parse(global.localStorage.data[FAVORITE_MODELS_STORAGE_KEY]).length, 35, 'all 35 stored');
+
+        // Many long model IDs: localStorage holds them all while the no-JS cookie stays under 4 KiB.
+        resetFavorites();
+        const huge = Array.from({ length: 200 }, (_, i) => `provider-name/very-long-model-identifier-${String(i).padStart(3, '0')}`);
+        huge.forEach((id) => assertEqual(toggleFavoriteModel(id), 'added', `added ${id}`));
+        assertEqual(JSON.parse(global.localStorage.data[FAVORITE_MODELS_STORAGE_KEY]), huge, 'all 200 in localStorage');
+        const cookiePart = global.document.cookie.split(';')[0];
+        assert(cookiePart.length <= 4096, `cookie stays within 4 KiB (${cookiePart.length})`);
+        const cookieIds = decodeURIComponent(cookiePart.split('=')[1]).split(',');
+        assert(cookieIds.length > 20 && cookieIds.length < huge.length, `cookie carries leading prefix (${cookieIds.length})`);
+        assertEqual(cookieIds, huge.slice(0, cookieIds.length), 'cookie preserves leading order');
     });
 
     it('ignores an invalid id', () => {
@@ -136,7 +147,20 @@ describe('Picker Search and Provider Filter', () => {
         const result = filterModelsForPicker(models, { favorites: ['openai/gpt-5-nano'] });
 
         assertEqual(result.map((m) => m.id), filterModelsForPicker(models, {}).map((m) => m.id), 'same order as with no favorites');
-        assertEqual(result.length, 3, 'every model is still listed');
+        assertEqual(result.length, 4, 'every model is still listed');
+    });
+
+    it('matches multi-host models under every hosting provider they run on', () => {
+        assertEqual(
+            filterModelsForPicker(models, { provider: 'Heabsy' }).map((m) => m.id),
+            ['z-ai/glm-5.3-flash-uncensored'],
+            'matches first host'
+        );
+        assertEqual(
+            filterModelsForPicker(models, { provider: 'Kitani' }).map((m) => m.id),
+            ['z-ai/glm-5.3-flash-uncensored'],
+            'matches second host'
+        );
     });
 
     it('applies the provider filter and the search query together', () => {

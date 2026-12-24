@@ -6,24 +6,23 @@
          bottom) sits right on top of it instead of under it. -->
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
     <meta name="color-scheme" content="dark">
-    <meta name="description" content="Anonymous AI chat with ChatGPT, Claude and local LLMs. No email, no logs, no tracking: chat privately in the cloud or run AI in your browser.">
+    <meta name="description" content="Anonymous AI chat with ChatGPT, Claude and local LLMs. No email, no chat logs, no tracking: chat privately in the cloud or run AI in your browser.">
     <meta name="robots" content="index, follow">
-    <meta name="keywords" content="anonymous ai, private ai, local llm, local ai, local ai agents, run ai locally, private ai chat, ai surveillance, anonymous chatgpt, private chatbot, no-logs ai, uncensored ai, ai vpn, local language model, offline ai, browser ai, private local ai, ai without tracking">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Obscurify.ai">
     <meta property="og:title" content="Obscurify AI: Anonymous, Private AI Chat">
-    <meta property="og:description" content="Chat privately with frontier AI models. No logs, no tracking, no identity required. Pay with crypto.">
+    <meta property="og:description" content="Chat privately with frontier AI models. No chat logs, no tracking, no identity required. Pay with crypto.">
     <meta property="og:image" content="https://obscurify.ai/static/images/web-app-manifest-512x512.png?v=2">
     <meta property="og:url" content="https://obscurify.ai">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="Obscurify AI: Anonymous, Private AI Chat">
-    <meta name="twitter:description" content="Chat privately with frontier AI models. No logs, no tracking, no identity required.">
+    <meta name="twitter:description" content="Chat privately with frontier AI models. No chat logs, no tracking, no identity required.">
     <meta name="twitter:image" content="https://obscurify.ai/static/images/web-app-manifest-512x512.png?v=2">
     <link rel="canonical" href="https://obscurify.ai">
     {% include "agent_meta.html" %}
     {% if !landing_tag.is_empty() %}<!-- Which home-page version this is, for the browser to keep (first-visit.js); sent only with a sign-up -->
     <meta name="obscurify-landing" content="{{ landing_tag }}">{% endif %}
-    <title>Obscurify AI: Anonymous, Private AI Chat with No Logs</title>
+    <title>Obscurify AI: Anonymous, Private AI Chat with No Chat Logs</title>
 
     <!-- Structured Data -->
     <script type="application/ld+json">
@@ -32,7 +31,7 @@
         "@type": "WebApplication",
         "name": "Obscurify.ai",
         "url": "https://obscurify.ai",
-        "description": "Anonymous AI provider. Access frontier AI models like ChatGPT and Claude privately, or run local AI models in your browser. No logs, no tracking, no identity required.",
+        "description": "Anonymous AI provider. Access frontier AI models like ChatGPT and Claude privately, or run local AI models in your browser. No chat logs, no tracking, no identity required.",
         "applicationCategory": "CommunicationApplication",
         "operatingSystem": "Any",
         "offers": {
@@ -42,7 +41,7 @@
             "description": "Free anonymous AI chat with guest mode. Premium plans available with cryptocurrency payment."
         },
         "featureList": [
-            "Anonymous AI chat with no logs",
+            "Anonymous AI chat with no chat logs",
             "Local AI models running in browser via llama.cpp",
             "Access to ChatGPT, Claude, Gemini and more",
             "Tor hidden service support",
@@ -90,8 +89,13 @@
     <link rel="icon" href="/static/images/favicon.svg?v=2" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/static/images/apple-touch-icon.png?v=2">
     <link rel="manifest" href="/static/site.webmanifest?v=2">
-    <link rel="stylesheet" href="/static/styles/common.css?v=13">
-    <link rel="stylesheet" href="/static/styles/chat.css?v=65">
+    <script>document.documentElement.classList.add('pad-loading');</script>
+    <link rel="preload" href="/static/styles/fonts/orbitron.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/static/styles/fonts/share-tech-mono.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/static/styles/common.css?v=15">
+    <link rel="stylesheet" href="/static/styles/chat.css?v=77">
+    <link rel="stylesheet" href="/static/styles/add-credits.css?v=1">
+    <script defer src="/static/js/chat/chat-pad.js?v=17" onerror="document.documentElement.classList.remove('pad-loading')"></script>
 
     <!-- No meta refresh to /nojs here: a crawler that doesn't run JavaScript (Bing, often) reads it as
          a redirect of the home page to a robots-blocked URL. No-JS visitors get the link below. -->
@@ -187,7 +191,6 @@
                                    placeholder="Search models..." autocomplete="off" spellcheck="false"
                                    aria-label="Search models">
                             <div id="model-picker-filters" class="model-picker-filters"></div>
-                            <p class="model-picker-limit" id="model-picker-limit" hidden>Favorites are limited to 20 models.</p>
                             <div id="model-picker-list" class="model-picker-list" role="listbox" aria-label="Models"></div>
                             <a href="/models" class="model-picker-cards">All models</a>
                         </div>
@@ -272,7 +275,7 @@
                 <button id="logout-btn" class="sidebar-btn sidebar-btn-secondary">Sign Out</button>
                 {% else %}
                 <p class="sidebar-status guest-status sidebar-status-centered">Guest Mode</p>
-                <p class="sidebar-note">Create an account to unlock all models</p>
+                <p class="sidebar-note">Create an anonymous account to use more models</p>
                 <a href="/signup" class="sidebar-btn sidebar-btn-primary">Create Account</a>
                 <a href="/account?next=/" class="sidebar-link sidebar-link-centered">Sign In</a>
                 {% endif %}
@@ -320,24 +323,26 @@
                 <div class="pad">
                 {% if hero == "paranoid" %}
                     <div class="pad-sheet" data-groups="40" aria-hidden="true"></div>
-                    <h1 class="welcome-brand">
+                    <h1 class="sr-only">AI for the paranoid.</h1>
+                    <div class="welcome-brand" aria-hidden="true">
                         <span class="pad-word"><span class="pad-fill" data-groups="18" aria-hidden="true"></span><b>AI</b> <span class="pad-fill" data-groups="30" aria-hidden="true"></span></span>
                         <span class="pad-word"><span class="pad-fill" data-groups="18" aria-hidden="true"></span><b>for the</b> <span class="pad-fill" data-groups="30" aria-hidden="true"></span></span>
                         <span class="pad-word"><span class="pad-fill" data-groups="18" aria-hidden="true"></span><b>paranoid.</b><span class="pad-fill" data-groups="30" aria-hidden="true"></span></span>
-                    </h1>
+                    </div>
                     <div class="pad-sheet pad-sheet-last" data-groups="40" aria-hidden="true"></div>
                     <p class="welcome-unlinkable"><b>We can't link a chat to an account.</b> We don't ask for an email or name. Your account is a random code. And each chat comes to our servers with an anonymous token. <a href="/blog/unlinkable_inference">Here's how it works.</a></p>
                     <p class="welcome-tagline">We can see your IP address. If that is a privacy concern, use Tor or a VPN.</p>
                 {% else %}
                     <div class="pad-sheet" data-groups="40" aria-hidden="true"></div>
-                    <h1 class="welcome-brand">
+                    <h1 class="sr-only">AI for the paranoid.</h1>
+                    <div class="welcome-brand" aria-hidden="true">
                         <span class="pad-word"><span class="pad-fill" data-groups="18" aria-hidden="true"></span><b>AI</b> <span class="pad-fill" data-groups="30" aria-hidden="true"></span></span>
                         <span class="pad-word"><span class="pad-fill" data-groups="18" aria-hidden="true"></span><b>for the</b> <span class="pad-fill" data-groups="30" aria-hidden="true"></span></span>
                         <span class="pad-word"><span class="pad-fill" data-groups="18" aria-hidden="true"></span><b>paranoid.</b><span class="pad-fill" data-groups="30" aria-hidden="true"></span></span>
-                    </h1>
+                    </div>
                     <div class="pad-sheet pad-sheet-last" data-groups="40" aria-hidden="true"></div>
                     <p class="welcome-unlinkable"><b>Truly unlinkable chats.</b> Every user and session uses anonymous tokens, so we can't tell which chats belong to which account. <a href="/blog/unlinkable_inference">How it works</a></p>
-                    <p class="welcome-tagline">300+ AI models, including ChatGPT, Claude, and uncensored models. Anonymous account, no logs.</p>
+                    <p class="welcome-tagline">300+ AI models, including ChatGPT, Claude, and uncensored models. Anonymous account, no chat logs.</p>
                 {% endif %}
                 </div>
 
@@ -386,7 +391,10 @@
                         </div>
                     </div>
                 </form>
-                <a href="/android" class="landing-app-link">Get the Android app &rarr;</a>
+                <div class="landing-app-links">
+                    <a href="/android" class="landing-app-link">Get the Android app &rarr;</a>
+                    <a href="/zh" lang="zh-CN">中文指南</a>
+                </div>
                 <!-- Set by chat-models.js when /?model=<id> asks for a model this visitor can't use yet -->
                 <p id="requested-model-note" class="requested-model-note" role="status" hidden></p>
 
@@ -414,32 +422,64 @@
                     <a href="/anonymous-ai-chat">Anonymous AI chat</a>
                     <a href="/ai-chat-no-login">AI chat, no login</a>
                     <a href="/private-chatgpt">Private ChatGPT</a>
+                    <a href="/private-ai">Private AI</a>
+                    <a href="/end-to-end-encrypted-ai-chat">Encrypted AI (TEE)</a>
                     <a href="/uncensored-ai-no-login">Uncensored AI</a>
                     <a href="/ai-without-restrictions">Unrestricted AI</a>
                     <a href="/unblocked-ai">Unblocked AI</a>
                     <a href="/deepseek-uncensored">DeepSeek uncensored</a>
+                    <a href="/abliterated-models">Abliterated models</a>
                     <a href="/uncensored-ai-api">Uncensored AI API</a>
                     <a href="/uncensored-coding-ai">Uncensored coding AI</a>
+                    <a href="/private-coding-agent">Private coding agent</a>
                     <a href="/cybersecurity-llm">Cybersecurity LLMs</a>
                     <a href="/reverse-engineering-llm">Reverse engineering LLMs</a>
+                    <a href="/kali-gpt">Kali GPT</a>
                     <a href="/chatgpt-over-tor">AI over Tor</a>
                     <a href="/pay-for-ai-with-monero-bitcoin">Pay with Monero</a>
                     <a href="/janitor-ai-alternative">Janitor AI alternative</a>
+                    <a href="/tinfoil-alternative">Tinfoil alternative</a>
                     <a href="/compare/venice">vs Venice</a>
                     <a href="/compare/duck-ai">vs Duck.ai</a>
+                    <a href="/compare/maple-ai">vs Maple AI</a>
                     <a href="/openrouter-alternative">OpenRouter alternative</a>
                     <a href="/pentestgpt-alternative">PentestGPT alternative</a>
                     <a href="/hackerai-alternative">HackerAI alternative</a>
+                    <a href="/hackergpt-alternative">HackerGPT alternative</a>
+                    <a href="/whiterabbitneo-alternative">WhiteRabbitNeo alternative</a>
+                    <a href="/decentralized-ai-inference">Decentralized AI</a>
+                    <a href="/templar-ai">Templar AI</a>
                     <a href="/tutorials/claude-code">Claude Code setup</a>
                     <a href="/tutorials/ghidra-mcp">Ghidra MCP</a>
+                    <a href="/tutorials/gepetto-ida">Gepetto IDA</a>
+                    <a href="/tutorials/burp-ai-agent">Burp Suite AI</a>
+                    <a href="/tutorials/pi">pi coding agent</a>
                     <a href="/tutorials/tee">Encrypted TEE mode</a>
                     <a href="/agents">Agents</a>
                     <a href="/android">Android app</a>
-                    <a href="/articles/tools">Chat tools</a>
+                    <a href="/blog/tools">Chat tools</a>
+                    <a href="/blog/venice-ai-alternatives">Venice AI alternatives</a>
+                    <a href="/blog/best-private-ai-chatbots">Private AI chatbots</a>
+                    <a href="/blog/use-claude-anonymously">Anonymous Claude</a>
+                    <a href="/blog/openai-safety-identifier-security-research">Safety identifiers</a>
+                    <a href="/blog/sealed-tools-confidential-vm">Sealed tools</a>
+                    <a href="/blog/refusal-benchmark-2026">Refusal benchmark</a>
                     <a href="/blog">Blog</a>
+                    <a href="/zh/anonymous-ai-chat" lang="zh-CN">匿名聊天与隐私</a>
+                    <a href="/zh/deepseek" lang="zh-CN">DeepSeek 版本对比</a>
+                    <a href="/zh/private-chatgpt" lang="zh-CN">匿名使用 GPT</a>
+                    <a href="/zh/encrypted-ai-chat" lang="zh-CN">端到端加密聊天</a>
+                    <a href="/zh/api" lang="zh-CN">AI API 接入指南</a>
                     <a href="/es/ia-sin-restricciones">Chat sin restricciones (ES)</a>
                     <a href="/es/ia-anonima-sin-cuenta">IA anónima (ES)</a>
                     <a href="/es/chatgpt-sin-registro">ChatGPT sin registro (ES)</a>
+                    <a href="/es/deepseek-sin-censura">DeepSeek sin censura (ES)</a>
+                    <a href="/es/ia-programacion-sin-censura">IA programación sin censura (ES)</a>
+                    <a href="/es/llm-ciberseguridad">LLM ciberseguridad (ES)</a>
+                    <a href="/pt/ia-sem-restricoes">IA sem restrições (PT)</a>
+                    <a href="/fr/ia-sans-restrictions">IA sans restriction (FR)</a>
+                    <a href="/it/ia-senza-censura" lang="it">AI senza censura (IT)</a>
+                    <a href="/de/ki-ohne-zensur">KI ohne Zensur (DE)</a>
                 </nav>
             </div>
         </div>
@@ -523,6 +563,29 @@
             <div id="plans-list" class="plans-list"><p class="plans-loading">Loading plans…</p></div>
             <p class="plans-message" id="plans-message" hidden></p>
             <p class="plans-note">Plans are paid from your balance and renew monthly while it covers them. A yearly plan is twelve months prepaid, then renews monthly. <a href="/pricing">Compare plans</a></p>
+        </div>
+    </div>
+
+    <!-- Out of credit: raised by a send the balance can't cover (chat-topup.js) -->
+    <div id="topup-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="topup-title">
+        <div class="modal-overlay"></div>
+        <div class="modal-content topup-modal-content">
+            <div class="modal-header">
+                <h3 id="topup-title">Add credit</h3>
+                <button class="modal-close" id="topup-close" aria-label="Close">&times;</button>
+            </div>
+            <p id="topup-text" class="topup-text"></p>
+            {% if logged_in %}
+            <!-- The account page's Add Credits panel: same markup, same script (account-vouchers.js, loaded on first use by chat-topup.js) -->
+            <div class="deposit-section add-credits" id="voucherSection" hidden>
+                {% include "partials/add_credits_pay.html" %}
+                {% include "partials/add_credits_list.html" %}
+            </div>
+            {% endif %}
+            <div class="topup-actions">
+                <button type="button" class="sidebar-btn sidebar-btn-secondary" id="topup-dismiss">Close</button>
+                <a id="topup-go" class="sidebar-btn sidebar-btn-primary" href="/account#voucherSection">Add credit</a>
+            </div>
         </div>
     </div>
 
@@ -648,40 +711,41 @@
         const defaultProModel = '{{ default_pro_model }}';
         const currentUsername = '{{ username }}';
     </script>
-    <script src="/static/js/first-visit.js?v=6"></script>
+    <script src="/static/js/first-visit.js?v=7"></script>
     <script src="/static/js/webmcp.js?v=1" defer></script>
-    <script defer src="/static/js/showdown.min.js"></script>
+    <script defer src="/static/js/showdown.min.js?v=1"></script>
     <script defer src="/static/js/config.js?v=9"></script>
     <!-- chat.js was split into focused modules — load order matters because
          later files reference top-level bindings declared in earlier files. -->
-    <script defer src="/static/js/chat/chat-dom.js?v=12"></script>
+    <script defer src="/static/js/chat/chat-dom.js?v=13"></script>
     <script defer src="/static/js/chat/chat-markdown.js?v=12"></script>
-    <script defer src="/static/js/chat/chat-message.js?v=18"></script>
-    <script defer src="/static/js/private-sessions.js?v=30"></script>
+    <script defer src="/static/js/chat/chat-message.js?v=21"></script>
+    <script defer src="/static/js/private-sessions.js?v=35"></script>
     <script defer src="/static/js/private-setup.js?v=8"></script>
     <script defer src="/static/js/code-upgrade.js?v=5"></script>
-    <script defer src="/static/js/chat/chat-config.js?v=12"></script>
-    <script defer src="/static/js/chat/chat-models.js?v=34"></script>
+    <script defer src="/static/js/chat/chat-config.js?v=13"></script>
+    <script defer src="/static/js/chat/model-catalog-search.js?v=1"></script>
+    <script defer src="/static/js/chat/chat-models.js?v=45"></script>
     <script defer src="/static/js/chat/chat-images.js?v=10"></script>
     <script defer src="/static/js/chat/chat-files.js?v=1"></script>
-    <script defer src="/static/js/chat/chat-settings.js?v=5"></script>
-    <script defer src="/static/js/chat/chat-thread.js?v=3"></script>
-    <script defer src="/static/js/chat/chat-reply.js?v=5"></script>
-    <script defer src="/static/js/chat/chat-stream.js?v=34"></script>
-    <script defer src="/static/js/chat/chat-code.js?v=50"></script>
+    <script defer src="/static/js/chat/chat-settings.js?v=6"></script>
+    <script defer src="/static/js/chat/chat-thread.js?v=4"></script>
+    <script defer src="/static/js/chat/chat-reply.js?v=7"></script>
+    <script defer src="/static/js/chat/chat-stream.js?v=40"></script>
+    <script defer src="/static/js/chat/chat-code.js?v=59"></script>
     <script defer src="/static/js/chat/chat-composer.js?v=1"></script>
-    <script defer src="/static/js/chat/chat-compact.js?v=2"></script>
-    <script defer src="/static/js/chat/chat-store.js?v=4"></script>
-    <script defer src="/static/js/chat/chat-search.js?v=4"></script>
-    <script defer src="/static/js/chat/chat-conversations.js?v=30"></script>
-    <script defer src="/static/js/chat/chat-sync.js?v=10"></script>
+    <script defer src="/static/js/chat/chat-compact.js?v=4"></script>
+    <script defer src="/static/js/chat/chat-store.js?v=5"></script>
+    <script defer src="/static/js/chat/chat-search.js?v=5"></script>
+    <script defer src="/static/js/chat/chat-conversations.js?v=36"></script>
+    <script defer src="/static/js/chat/chat-sync.js?v=11"></script>
     <script defer src="/static/js/chat/chat-follow.js?v=1"></script>
-    <script defer src="/static/js/chat/chat-local.js?v=13"></script>
-    <script defer src="/static/js/chat/chat-privacy.js?v=7"></script>
-    <script defer src="/static/js/chat/chat-tee.js?v=8"></script>
-    <script defer src="/static/js/chat/chat-plans.js?v=9"></script>
+    <script defer src="/static/js/chat/chat-local.js?v=14"></script>
+    <script defer src="/static/js/chat/chat-privacy.js?v=8"></script>
+    <script defer src="/static/js/chat/chat-tee.js?v=12"></script>
+    <script defer src="/static/js/chat/chat-plans.js?v=15"></script>
+    <script defer src="/static/js/chat/chat-topup.js?v=3"></script>
     {% if usage_meter %}<script defer src="/static/js/chat/chat-meter.js?v=3"></script>{% endif %}
-    <script defer src="/static/js/chat/chat-pad.js?v=10"></script>
     <script>
         // Sidebar functionality
         const sidebar = document.getElementById('sidebar');
@@ -738,7 +802,12 @@
 
         // Transition from landing to chat mode
         // instant=true skips the animation (e.g. when restoring a saved conversation)
+        let chatModeTransitionTimer = null;
         function enterChatMode(instant) {
+            if (chatModeTransitionTimer) {
+                clearTimeout(chatModeTransitionTimer);
+                chatModeTransitionTimer = null;
+            }
             const welcome = document.getElementById('welcome-message');
             const responseList = document.getElementById('response-list');
             const bottomBar = document.getElementById('bottom-container');
@@ -757,12 +826,19 @@
             } else {
                 // Animate the exit of the landing page
                 document.body.classList.add('chat-transitioning');
-                setTimeout(showChat, 250);
+                chatModeTransitionTimer = setTimeout(() => {
+                    chatModeTransitionTimer = null;
+                    showChat();
+                }, 250);
             }
         }
 
         // Instant switch back to landing (no animation needed)
         function enterLandingMode() {
+            if (chatModeTransitionTimer) {
+                clearTimeout(chatModeTransitionTimer);
+                chatModeTransitionTimer = null;
+            }
             document.getElementById('welcome-message').style.display = 'flex';
             document.getElementById('response-list').style.display = 'none';
             document.getElementById('bottom-container').style.display = 'none';

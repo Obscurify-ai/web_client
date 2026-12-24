@@ -92,7 +92,13 @@ async function getCSRFToken() {
 }
 
 // Chat requests: through private sessions when they are on (private-sessions.js:
-// a session secret per conversation and no cookie), otherwise a plain fetch.
-function chatFetch(url, init) {
-    return (window.PrivateSessions && PrivateSessions.handles(url)) ? PrivateSessions.fetch(url, init) : fetch(url, init);
+// a session secret per conversation and no cookie), otherwise a plain fetch. `opts.chat` names
+// the conversation (private-sessions.js).
+function chatFetch(url, init, opts) {
+    return (window.PrivateSessions && PrivateSessions.handles(url)) ? PrivateSessions.fetch(url, init, opts) : fetch(url, init);
+}
+
+// Whether a request to `url` goes on a private session (and so without the cookie).
+function onPrivateSession(url) {
+    return Boolean(window.PrivateSessions && PrivateSessions.handles(url));
 }

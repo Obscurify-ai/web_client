@@ -460,7 +460,8 @@ const ChatTitles = (function () {
         const rawModel = conv.model || (typeof modelSelect !== 'undefined' && modelSelect ? modelSelect.value : '');
         if (!rawModel) return '';
         if (rawModel.startsWith('local:')) {
-            if (typeof isLocalMode === 'undefined' || !isLocalMode || typeof isGeneratingResponse !== 'undefined' && isGeneratingResponse) return '';
+            const anyLocalRunning = typeof activeRuns !== 'undefined' && [...activeRuns.values()].some((r) => r.isLocal);
+            if (typeof isLocalMode === 'undefined' || !isLocalMode || anyLocalRunning) return '';
             const localId = rawModel.slice('local:'.length);
             if (typeof isModelLoaded === 'function' && !isModelLoaded(localId)) return '';
             const bak = await getBak();
@@ -481,6 +482,10 @@ const ChatTitles = (function () {
         }
 
         const { model, maxTokens } = pickTitleModel(rawModel);
+        const hadEncrypted = (conv.messages || []).some((m) => m && m.tee && m.tee.encrypted);
+        if (hadEncrypted && !(typeof encryptedActive === 'function' && encryptedActive())) {
+            return '';
+        }
         if (typeof encryptedActive === 'function' && encryptedActive()) {
             return askEncrypted(model, prompt, maxTokens, conv.id, signal);
         }
@@ -521,7 +526,7 @@ const ChatTitles = (function () {
     }
 
     function maybeTitle(convId) {
-        if (!convId || (typeof temporaryChat !== 'undefined' && temporaryChat)) return;
+        if (!convId || String(convId).startsWith('temp-')) return;
         if (typeof chatStore === 'undefined') return;
         const conv = chatStore.get(convId);
         if (!conv || conv.titleSet) return;

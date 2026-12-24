@@ -41,7 +41,6 @@ Disallow: /tokens
 Disallow: /logout
 Disallow: /verify_email
 Disallow: /account_tier
-Disallow: /api-docs
 
 Sitemap: https://obscurify.ai/sitemap.xml
 Agentmap: https://obscurify.ai/.well-known/ai-catalog.json

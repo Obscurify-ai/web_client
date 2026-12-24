@@ -78,6 +78,17 @@ export class Manager {
         return ret;
     }
     /**
+     * Drop vouchers the server has taken (codes from `redeemable`).
+     * @param {string[]} codes
+     * @returns {Promise<any>}
+     */
+    forgetVouchers(codes) {
+        const ptr0 = passArrayJsValueToWasm0(codes, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.manager_forgetVouchers(this.__wbg_ptr, ptr0, len0);
+        return ret;
+    }
+    /**
      * Money was just added to the account, or its plan changed (in this app): ask it now.
      * @returns {Promise<any>}
      */
@@ -154,6 +165,15 @@ export class Manager {
         return ret;
     }
     /**
+     * The wallet's money as voucher codes, for giving back to the account (`Manager::redeemable`);
+     * `null` while a call runs.
+     * @returns {any}
+     */
+    redeemable() {
+        const ret = wasm.manager_redeemable(this.__wbg_ptr);
+        return ret;
+    }
+    /**
      * `null` when nothing waits; else the Unix time (seconds) a conversation may go on about
      * (it waits for the wallet: hold its request, keep calling `tick`, ask again).
      * `undefined` while a call runs.
@@ -183,6 +203,16 @@ export class Manager {
         const ptr0 = passStringToWasm0(chat, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.manager_session(this.__wbg_ptr, ptr0, len0);
+        return ret;
+    }
+    /**
+     * How much the wallet keeps ahead (`Policy::keep_cents`); 0: nothing, money is taken when a
+     * conversation needs it. Set before `start`.
+     * @param {number} cents
+     * @returns {Promise<any>}
+     */
+    setKeepCents(cents) {
+        const ret = wasm.manager_setKeepCents(this.__wbg_ptr, cents);
         return ret;
     }
     /**
@@ -335,6 +365,14 @@ function __wbg_get_imports() {
             const ret = arg0 === undefined;
             return ret;
         },
+        __wbg___wbindgen_string_get_7ce8eee7fd327545: function(arg0, arg1) {
+            const obj = arg1;
+            const ret = typeof(obj) === 'string' ? obj : undefined;
+            var ptr1 = isLikeNone(ret) ? 0 : passStringToWasm0(ret, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            var len1 = WASM_VECTOR_LEN;
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 1, len1, true);
+            getDataViewMemory0().setInt32((arg0 >>> 0) + 4 * 0, ptr1, true);
+        },
         __wbg___wbindgen_throw_4c88d8bf264fd984: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
@@ -397,6 +435,10 @@ function __wbg_get_imports() {
             const ret = new Headers();
             return ret;
         }, arguments); },
+        __wbg_new_37eb45aaf5eeb820: function() {
+            const ret = new Array();
+            return ret;
+        },
         __wbg_new_cd4348290afae586: function() {
             const ret = new Object();
             return ret;
@@ -449,6 +491,10 @@ function __wbg_get_imports() {
         },
         __wbg_prototypesetcall_13162965d1fe7aa3: function(arg0, arg1, arg2) {
             Uint8Array.prototype.set.call(getArrayU8FromWasm0(arg0, arg1), arg2);
+        },
+        __wbg_push_c9f4893fc209f768: function(arg0, arg1) {
+            const ret = arg0.push(arg1);
+            return ret;
         },
         __wbg_queueMicrotask_1e8503a8a690f0a3: function(arg0) {
             const ret = arg0.queueMicrotask;
@@ -524,7 +570,7 @@ function __wbg_get_imports() {
             return ret;
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 383, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 393, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
             const ret = makeMutClosure(arg0, arg1, wasm_bindgen_2514664e3b2c9a7c___convert__closures_____invoke___wasm_bindgen_2514664e3b2c9a7c___JsValue__core_d941ad8722425d2e___result__Result_____wasm_bindgen_2514664e3b2c9a7c___JsError___true_);
             return ret;
         },
@@ -708,6 +754,16 @@ function makeMutClosure(arg0, arg1, f) {
     };
     CLOSURE_DTORS.register(real, state, state);
     return real;
+}
+
+function passArrayJsValueToWasm0(array, malloc) {
+    const ptr = malloc(array.length * 4, 4) >>> 0;
+    for (let i = 0; i < array.length; i++) {
+        const add = addToExternrefTable0(array[i]);
+        getDataViewMemory0().setUint32(ptr + 4 * i, add, true);
+    }
+    WASM_VECTOR_LEN = array.length;
+    return ptr;
 }
 
 function passStringToWasm0(arg, malloc, realloc) {

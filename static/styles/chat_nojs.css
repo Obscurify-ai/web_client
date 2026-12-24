@@ -30,6 +30,7 @@
 .api-key-input label {
     color: #888;
     font-size: 0.9rem;
+    white-space: nowrap;
 }
 
 #model-select-container .api-key-input input {
@@ -105,49 +106,108 @@
     gap: 12px;
 }
 
-/* Override action-toggle fixed positioning for nojs inline use */
-.token-group .action-toggle {
-    position: static;
-    width: 36px;
+/* Secondary action, same height and border as the API key field beside it */
+.nojs-new-chat {
+    background: transparent;
+    color: var(--muted-color, #888);
+    font: inherit;
+    font-size: 0.9rem;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 0 12px;
     height: 36px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
-/* Unicode icon fallbacks for Tor safest mode (no SVG) */
-.nojs-icon {
-    font-size: 1.25rem;
-    line-height: 1;
+.nojs-new-chat:hover,
+.nojs-new-chat:focus-visible {
+    color: var(--text-color);
+    border-color: var(--accent-color);
+    outline: none;
 }
 
-.nojs-icon-img {
-    font-size: 1.5rem;
+/* Implicit-submission target for Enter in the model or key field */
+.nojs-default-submit {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+/* Icons are drawn with CSS, not SVG or font glyphs, so they render the same
+   everywhere, including Tor Browser's safest mode, and sit exactly centred. */
+#input-container {
+    align-items: center;
+}
+
+/* One-line placeholder that fades out instead of wrapping and clipping;
+   typed text still wraps (textarea ignores text-overflow in Chromium) */
+#input-container textarea:placeholder-shown {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    -webkit-mask-image: linear-gradient(to left, transparent, #000 32px);
+    mask-image: linear-gradient(to left, transparent, #000 32px);
+}
+
+.nojs-attach {
     position: relative;
-    top: -3px;
 }
 
-/* Submit button for no-js */
+.nojs-attach::before,
+.nojs-attach::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 16px;
+    height: 2px;
+    margin: -1px 0 0 -8px;
+    border-radius: 1px;
+    background: currentColor;
+}
+
+.nojs-attach::after {
+    transform: rotate(90deg);
+}
+
+.nojs-attach:hover {
+    color: var(--primary-color);
+    background: transparent;
+}
+
+/* Send: the same outlined circle as the JavaScript chat's send button */
 .submit-btn-nojs {
-    background-color: #00d97e;
-    background: #00d97e;
-    color: #000;
-    width: 44px;
-    height: 44px;
-    border: none;
-    border-radius: 12px;
+    width: 38px;
+    height: 38px;
+    margin: 3px;
+    padding: 0;
+    background: #000;
+    color: var(--primary-color);
+    border: 1px solid var(--primary-color);
+    border-radius: 50%;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: transform 0.2s, box-shadow 0.2s;
     flex-shrink: 0;
-    margin-right: 4px;
 }
 
-.submit-btn-nojs:hover {
-    transform: scale(1.05);
+.submit-btn-nojs span {
+    width: 16px;
+    height: 16px;
+    background: currentColor;
+    clip-path: polygon(50% 0, 95% 45%, 84% 56%, 58% 30%, 58% 100%, 42% 100%, 42% 30%, 16% 56%, 5% 45%);
 }
 
-.submit-btn-nojs:active {
-    transform: scale(0.98);
+.submit-btn-nojs:hover,
+.submit-btn-nojs:focus-visible {
+    color: #00ff9d;
+    border-color: #00ff9d;
+    outline: none;
 }
 
 /* Chat images in messages */
@@ -200,16 +260,14 @@
         font-size: 16px; /* Prevents iOS zoom */
     }
 
-    .submit-btn-nojs {
-        width: 40px;
-        height: 40px;
-        border-radius: 10px;
-    }
-
     #model-select-container {
         flex-direction: column;
         align-items: stretch;
         gap: 12px;
+    }
+
+    #model-select-container select {
+        min-width: 0;
     }
 
     .api-key-input {

@@ -31,11 +31,12 @@ async function threadExpired(response) {
 // options. Returns the response, as fetch does.
 async function postChatThread(endpoint, init, body, key) {
     const request = threadRequest(key, body);
+    const chatOpt = init && init.chatId ? { chat: init.chatId } : undefined;
     if (window.ObscurifyFunnel) window.ObscurifyFunnel.step('chat');
-    let response = await chatFetch(endpoint, Object.assign({}, init, { body: JSON.stringify(request.body) }));
+    let response = await chatFetch(endpoint, Object.assign({}, init, { body: JSON.stringify(request.body) }), chatOpt);
     if (request.body.thread.rev && await threadExpired(response)) {
         chatThreads.delete(key);
-        response = await chatFetch(endpoint, Object.assign({}, init, { body: JSON.stringify(Object.assign({}, body, { thread: {} })) }));
+        response = await chatFetch(endpoint, Object.assign({}, init, { body: JSON.stringify(Object.assign({}, body, { thread: {} })) }), chatOpt);
     }
     const rev = response.ok && response.headers.get(THREAD_HEADER);
     if (rev) chatThreads.set(key, { rev, sent: request.sent });

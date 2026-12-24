@@ -1,10 +1,10 @@
-// /models: filter chips and search over the server-rendered cards. Without this file every
-// card shows and the chips are plain links (/models?filter=<key>) the server ignores.
+// /models: filter chips (categories + hosting providers) and search over the
+// server-rendered cards. Without this file every card shows.
 (function () {
     const search = document.getElementById('models-search');
-    const chips = [...document.querySelectorAll('.models-chip')];
+    const chips = [...document.querySelectorAll('.models-chip[data-filter]')];
+    const providerChips = [...document.querySelectorAll('.models-provider-chip[data-provider]')];
     const cards = [...document.querySelectorAll('.model-card')];
-    const groups = [...document.querySelectorAll('.models-group')];
     const count = document.getElementById('models-count');
     const empty = document.getElementById('models-empty');
     if (!search || cards.length === 0) return;
@@ -12,34 +12,34 @@
     const params = new URLSearchParams(location.search);
     let filter = params.get('filter') || '';
     if (!chips.some((c) => c.dataset.filter === filter)) filter = '';
+    let provider = params.get('provider') || '';
+    if (!providerChips.some((c) => c.dataset.provider === provider)) provider = '';
     search.value = params.get('q') || '';
 
     const items = cards.map((el) => ({
         el,
         filters: new Set((el.dataset.filters || '').split(' ').filter(Boolean)),
-        search: el.dataset.search || '',
-        hidden: el.hidden,
-    }));
-    const itemByEl = new Map(items.map((item) => [item.el, item]));
-    const groupData = groups.map((el) => ({
-        el,
-        items: [...el.querySelectorAll('.model-card')].map((card) => itemByEl.get(card)).filter(Boolean),
+        providers: new Set((el.dataset.providers || '').split(' ').filter(Boolean)),
+        // The server includes the full provider list, categories and description.
+        model: { _searchLower: el.dataset.search },
         hidden: el.hidden,
     }));
     let urlTimer = null;
     function syncUrl() {
         const url = new URL(location.href);
         filter ? url.searchParams.set('filter', filter) : url.searchParams.delete('filter');
+        provider ? url.searchParams.set('provider', provider) : url.searchParams.delete('provider');
         search.value.trim() ? url.searchParams.set('q', search.value.trim()) : url.searchParams.delete('q');
         history.replaceState(null, '', url.pathname + url.search + url.hash);
     }
 
     function apply(immediateUrl) {
-        const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+        const query = search.value.trim().toLowerCase();
         let shown = 0;
         for (const item of items) {
             const inFilter = !filter || item.filters.has(filter);
-            const visible = inFilter && words.every((w) => item.search.includes(w));
+            const inProvider = !provider || item.providers.has(provider);
+            const visible = inFilter && inProvider && ModelCatalogSearch.modelMatchesQuery(item.model, query);
             const hidden = !visible;
             if (item.hidden !== hidden) {
                 item.hidden = hidden;
@@ -47,21 +47,18 @@
             }
             if (visible) shown++;
         }
-        for (const group of groupData) {
-            const anyVisible = group.items.some((item) => !item.hidden);
-            const hidden = !anyVisible;
-            if (group.hidden !== hidden) {
-                group.hidden = hidden;
-                group.el.hidden = hidden;
-            }
-        }
         for (const chip of chips) {
             const on = chip.dataset.filter === filter;
             chip.classList.toggle('models-chip--on', on);
             chip.setAttribute('aria-pressed', String(on));
         }
+        for (const chip of providerChips) {
+            const on = chip.dataset.provider === provider;
+            chip.classList.toggle('models-chip--on', on);
+            chip.setAttribute('aria-pressed', String(on));
+        }
         empty.hidden = shown > 0;
-        count.textContent = filter || words.length ? `${shown} of ${cards.length} models` : '';
+        count.textContent = filter || provider || query ? `${shown} of ${cards.length} models` : '';
 
         if (urlTimer !== null) clearTimeout(urlTimer);
         if (immediateUrl) {
@@ -76,6 +73,13 @@
         chip.addEventListener('click', (event) => {
             event.preventDefault();
             filter = chip.dataset.filter;
+            apply(true);
+        });
+    }
+    for (const chip of providerChips) {
+        chip.addEventListener('click', (event) => {
+            event.preventDefault();
+            provider = chip.dataset.provider;
             apply(true);
         });
     }

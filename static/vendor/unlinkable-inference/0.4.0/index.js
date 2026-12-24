@@ -68,11 +68,14 @@ export async function kind(input) {
  *   replyHeader  a response header naming a reply the server holds for later
  *   hasFunds     unused since 0.3 (asking the account after a request ran out would tie the
  *                two together); call `moneyAdded()` when money is added in the app instead
+ *   keepCents    how much the wallet keeps ahead (default 200); 0: nothing, money is taken from
+ *                the account when a conversation needs it (seconds before it: less private)
  */
-export async function connect({ seed, apiKey, server = location.origin, storage = localStorage, name = 'unlinkable-inference', replyHeader, hasFunds, tickMs = 30000 }) {
+export async function connect({ seed, apiKey, server = location.origin, storage = localStorage, name = 'unlinkable-inference', replyHeader, hasFunds, keepCents, tickMs = 30000 }) {
     await load();
     const key = typeof apiKey === 'function' ? await apiKey() : apiKey;
     const m = await Manager.connect(server, seed, storage.getItem(name), key ?? null);
+    if (keepCents != null) await m.setKeepCents(keepCents);
     const save = () => {
         const s = m.state();
         if (s) storage.setItem(name, s);
@@ -187,6 +190,15 @@ export async function connect({ seed, apiKey, server = location.origin, storage 
         /** A reply in conversation `chat` said it cost `usd`: the balance shown while its
          *  session is open takes it off. Closing the session says exactly. */
         noteCost: (usd, { chat = 'default' } = {}) => run(m.noteCost(chat, usd)),
+        /** Give the wallet's money back to the account: see `giveBack()` below (same `redeem`). */
+        async giveBack(redeem) {
+            let codes;
+            while ((codes = m.redeemable()) === null) await new Promise((r) => setTimeout(r, 50));
+            if (!codes.length) return [];
+            const taken = await redeem(codes);
+            if (taken.length) await run(m.forgetVouchers(taken));
+            return taken;
+        },
         /** What private use cost: see `spending()` below. */
         spending: () => m.spending(),
         stop: () => clearInterval(timer),
@@ -218,6 +230,27 @@ export async function spending({ seed, server = location.origin, storage = local
     if (!state) return { spent: [], prepaid_millicents: 0 };
     const m = await Manager.connect(server, seed, state, null);
     return m.spending();
+}
+
+/**
+ * Give the wallet's money back to the account. `redeem(codes)` sends the voucher codes to the
+ * server (Obscurify: `POST /vouchers/redeem`) and resolves to the codes it took (credited, or
+ * spent already); only those leave the wallet. Money in open sessions isn't moved: it comes back
+ * to the wallet when they close. A `connect` running in another tab that still holds a code drops
+ * it at its next spend (the server says it is spent). Resolves to the codes moved.
+ */
+export async function giveBack({ seed, redeem, server = location.origin, storage = localStorage, name = 'unlinkable-inference' }) {
+    await load();
+    const state = storage.getItem(name);
+    if (!state) return [];
+    const m = await Manager.connect(server, seed, state, null);
+    const codes = m.redeemable();
+    if (!codes.length) return [];
+    const taken = await redeem(codes);
+    if (!taken.length) return [];
+    await m.forgetVouchers(taken);
+    storage.setItem(name, m.state());
+    return taken;
 }
 
 /** Signing out: drop the saved wallet (it comes back from the number). */

@@ -44,7 +44,7 @@
 
     <h2>What you need</h2>
     <ul>
-        <li><b>A key.</b> <a href="/signup">Create an account</a>, add credit on the <a href="/account">account page</a>, then click <b>Show API Key</b>.</li>
+        <li><b>A key.</b> <a href="/signup">Create an account</a>, add credit on the <a href="/account">account page</a>, then type a name and click <b>New API Key</b>.</li>
         <li><b>Base URL:</b> <code>https://obscurify.ai/v1</code></li>
         <li><b>A model.</b> <code>deepseek/deepseek-v4-flash</code> is an inexpensive start. The rest are on the <a href="/models">model list</a>. For an agent that shouldn't refuse, see <a href="/uncensored-ai-api">which uncensored models refuse least</a>.</li>
     </ul>
@@ -96,11 +96,11 @@ export ANTHROPIC_MODEL=deepseek/deepseek-v4.1-flash-uncensored
 export ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek/deepseek-v4.1-flash-uncensored
 export CLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000
 claude</pre><div class="copy-bar"><button type="button" class="copy-btn">Copy</button></div></div>
-    <p>Uncensored models work with [[needs:uncensored]]; <code>heabsy/cyberheabsy</code> or <code>pqhaz/deepseek-v4.1-flash-1017-heretic</code> work on any account. <a href="/tutorials/claude-code">Full Claude Code tutorial</a>. To keep Claude Code on its own models and call ours as tools instead, add the MCP server:</p>
+    <p>Uncensored models, including <code>heabsy/cyberheabsy</code> and <code>deepseek/deepseek-v4.1-flash-1017-abliterated</code>, work with [[needs:uncensored]]; <code>orca/orcacyber-minimax-m3.1-flash</code> works on any funded account. <a href="/tutorials/claude-code">Full Claude Code tutorial</a>. To keep Claude Code on its own models and call ours as tools instead, add the MCP server:</p>
     <div class="copy-block"><pre>claude mcp add -s user obscurify -e OBSCURIFY_API_KEY="$OBSCURIFY_API_KEY" -- npx -y @obscurify/mcp</pre><div class="copy-bar"><button type="button" class="copy-btn">Copy</button></div></div>
 
     <h2 id="coding-agents">Cline, OpenCode, Aider and other coding agents</h2>
-    <p>Any coding agent with an OpenAI Compatible provider works with the base URL and a model id. Tested setups: <a href="/tutorials/cline">Cline</a>, <a href="/tutorials/opencode">OpenCode</a>, <a href="/tutorials/aider">Aider</a>, <a href="/tutorials/kilo-code">Kilo Code</a>, <a href="/tutorials/coding">Continue</a>, <a href="/tutorials/roo-code">Roo Code</a>, <a href="/tutorials/zed">Zed</a>. Which models to pick: <a href="/uncensored-coding-ai">uncensored AI for coding</a>. For security work, see the <a href="/cybersecurity-llm">cybersecurity models</a>.</p>
+    <p>Any coding agent with an OpenAI Compatible provider works with the base URL and a model id. Tested setups: <a href="/tutorials/cline">Cline</a>, <a href="/tutorials/opencode">OpenCode</a>, <a href="/tutorials/pi">pi</a>, <a href="/tutorials/aider">Aider</a>, <a href="/tutorials/kilo-code">Kilo Code</a>, <a href="/tutorials/coding">Continue</a>, <a href="/tutorials/roo-code">Roo Code</a>, <a href="/tutorials/zed">Zed</a>. Which models to pick: <a href="/uncensored-coding-ai">uncensored AI for coding</a>. For security work, see the <a href="/cybersecurity-llm">cybersecurity models</a>.</p>
 
     <h2>Anything else</h2>
     <p>Use the base URL, your key and a model ID in any tool that takes a custom OpenAI endpoint. The <a href="/api-docs">API docs</a> and <a href="/api-docs/openapi.json">OpenAPI spec</a> cover the rest.</p>

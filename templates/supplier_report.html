@@ -28,7 +28,7 @@
 {% endblock %}
 
 {% block content %}
-<main class="report">
+<div class="report">
     <h1>Supplier report</h1>
     <p class="lead">Obscurify.ai doesn't store your prompts. The companies that run the models still see them, and their promises about deleting prompts are only as good as their systems. So every week we send a batch of them prompts that carry traps, starting with the ones tested longest ago.</p>
 
@@ -100,5 +100,5 @@
     <p>If you send secrets to any AI model, assume the host can read them. You can turn on <a href="/tutorials/secret_scrubbing">secret scrubbing</a> for an API key, which replaces common key formats with placeholders before the prompt leaves our servers.</p>
 
     <p class="note">The method comes from Dragos's research, <a href="https://www.dragos.com/blog/ai-supply-chain-security-canary-tokens" rel="noopener">Three breaches, endless leaks: Your AI supply chain needs canaries</a> (November 2026). They sent about two million seeded prompts and found three breached providers, resellers reading prompts, and zero-retention settings ignored. Updated weekly. See also our <a href="/privacy">privacy policy</a>.</p>
-</main>
+</div>
 {% endblock %}

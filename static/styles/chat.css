@@ -316,14 +316,6 @@ body.chat-transitioning .landing-sidebar-toggle {
     color: #6b7280;
 }
 
-.model-picker-limit {
-    margin: 0;
-    padding: 8px 12px;
-    border-bottom: 1px solid #23262b;
-    color: #ffb020;
-    font-size: 0.75rem;
-}
-
 /* Truncated search: the category picker lists only the first N model matches. */
 .model-picker-note {
     margin: 0;
@@ -774,6 +766,20 @@ body.chat-transitioning .landing-sidebar-toggle {
     font-size: 0.65rem;
     white-space: nowrap;
     flex-shrink: 0;
+}
+
+.conversation-item-busy {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #00d97e;
+    flex-shrink: 0;
+    animation: conv-busy-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes conv-busy-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.8); }
 }
 
 /* Account section at bottom */
@@ -2649,6 +2655,36 @@ pre.tool-call-value,
 .plan-confirm-actions { display: flex; gap: 8px; }
 .plan-confirm-actions .sidebar-btn { margin-bottom: 0; }
 
+/* Out of credit: the main button is the last, at the bottom right (thumb side) */
+.topup-text { margin: 0 0 20px; color: var(--text-color, #e0e0e0); line-height: 1.45; }
+.topup-modal-content { max-width: 520px; }
+.topup-actions [hidden] { display: none; }
+/* Paying: the form scrolls, Close stays in view at the bottom right */
+.topup-paying .topup-modal-content { max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; }
+.topup-paying .topup-modal-content .add-credits { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
+.topup-paying .topup-actions { padding-top: 12px; }
+.topup-modal-content .add-credits[hidden] { display: none; }
+/* The panel is the account page's; here the pop-up's title says what it is */
+.topup-modal-content .add-credits { margin: 0 0 16px; }
+.topup-modal-content .add-credits > h4, .topup-modal-content #creditIntro { display: none; }
+.topup-modal-content .add-credits .action-buttons { justify-content: flex-end; }
+.topup-modal-content .add-credits .action-buttons .btn { flex: 0 0 auto; width: auto; min-width: 9rem; }
+.topup-modal-content .add-credits .token-input-group { flex-wrap: wrap; }
+/* Phones: a full-height sheet, its actions on the right at the bottom */
+@media (max-width: 640px) {
+    .topup-paying { align-items: stretch; }
+    .topup-paying .topup-modal-content { width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0; border: 0; }
+    /* The panel's main button (Continue to Payment, then Pay) stays at the bottom right of the sheet,
+       where the right thumb is; the X at the top closes it, so no Close button here */
+    .topup-paying .topup-actions { display: none; }
+    .topup-paying .topup-modal-content .add-credits { padding-bottom: 88px; }
+    .topup-paying .topup-modal-content .add-credits .action-buttons { position: fixed; right: 16px; bottom: 16px; margin: 0; z-index: 3; justify-content: flex-end; }
+    .topup-paying .topup-modal-content .add-credits .action-buttons .btn { box-shadow: 0 0 0 6px #000; }
+    .topup-paying .topup-modal-content .add-credits .action-buttons .btn-secondary { background: #000; }
+}
+.topup-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.topup-actions .sidebar-btn { margin-bottom: 0; width: auto; padding-left: 20px; padding-right: 20px; text-align: center; text-decoration: none; }
+
 .plans-message { margin: 12px 0 0; color: #00d97e; font-size: 0.9rem; }
 .plans-message.error { color: #ff6b6b; }
 .plans-note { margin: 14px 0 0; color: #6b7280; font-size: 0.8rem; line-height: 1.4; }
@@ -2710,12 +2746,25 @@ body.chat-landing .welcome-content {
 .pad i { font-style: normal; color: var(--pad-accent, #067a49); }
 .pad-sheet { overflow: hidden; height: var(--row); padding-left: 8px; word-spacing: 0.4em; opacity: 0.72; }
 .pad-sheet-last { height: var(--row); }
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
 .welcome-brand { font-size: 3rem; margin: 0 0 0.5rem; }
 .pad .welcome-brand { font: inherit; color: inherit; letter-spacing: 0; margin: 0; }
 .pad-word {
     display: grid;
     grid-template-columns: var(--flank) auto minmax(0, 1fr);
     height: calc(var(--row) * 3);
+    contain: layout style;
 }
 .pad-fill { overflow: hidden; word-spacing: 0.4em; text-align: right; padding-left: 8px; }
 .pad-fill:first-child {
@@ -2736,7 +2785,31 @@ body.chat-landing .welcome-content {
     white-space: nowrap;
     user-select: text;
 }
-.pad-word b.pad-scrambling { color: var(--pad-accent, var(--primary-color)); }
+.pad-slot { display: inline-block; position: relative; }
+/* The global reduced-motion rule still sets a transition duration. Swap glyphs in one paint. */
+.pad-word b, .pad-letter, .pad-cipher { transition-property: none; }
+.pad-loading .pad-word b { opacity: 0; }
+.pad-cipher {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 1.2ch;
+    height: 1.2em;
+    overflow: hidden;
+    transform: translate(-50%, -50%) scaleX(0.65);
+    font: 700 0.75em/1.2 var(--mono);
+    text-align: center;
+    color: var(--pad-accent, var(--primary-color));
+    opacity: 0;
+    pointer-events: none;
+    user-select: none;
+    contain: strict;
+}
+.pad-reel {
+    display: block;
+    white-space: pre;
+    line-height: 1.2;
+}
 body.chat-landing .welcome-tagline {
     margin: 18px 0 0 var(--flank);
     padding-right: 20px;
@@ -2937,15 +3010,17 @@ body.chat-landing #landing-input-wrapper { max-width: 760px; margin: 0 auto; pad
 .message.user-message {
     background: #000;
     border: 1px solid var(--border-color);
+    border-right: 2px solid var(--primary-color);
     border-bottom-right-radius: 12px;
     padding: 10px 12px;
     max-width: 85%;
 }
 .message.assistant-message {
+    width: 100%;
     max-width: 100%;
-    border-left: 2px solid var(--primary-color);
     border-radius: 0;
-    padding-left: 12px;
+    padding-left: 0;
+    padding-right: 0;
 }
 .response-container pre, .prompt-content pre { background: #000; border: 1px solid var(--border-color); border-radius: 8px; }
 .response-container .prompt-content code, .prompt-content code { font-family: var(--mono); }
@@ -3091,15 +3166,19 @@ body.chat-landing #landing-input-wrapper { max-width: 760px; margin: 0 auto; pad
     text-decoration: none;
 }
 
-.landing-app-link {
-    display: block;
-    margin: 12px auto 0;
-    width: fit-content;
+.landing-app-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 1.25rem;
+}
+.landing-app-links a {
+    padding: 12px 0;
     color: #00d97e;
     font-size: 0.95rem;
     text-decoration: none;
 }
-.landing-app-link:hover, .sidebar-app-link:hover { text-decoration: underline; }
+.landing-app-links a:hover, .sidebar-app-link:hover { text-decoration: underline; }
 
 /* Monthly or yearly in the plan picker */
 .plans-billing { display: flex; gap: 6px; margin: 0 0 12px; }
@@ -3121,7 +3200,6 @@ body.chat-landing #landing-input-wrapper { max-width: 760px; margin: 0 auto; pad
 /* ==================== An answer that stopped short (chat-code.js) ==================== */
 
 .code-turn-interrupted { margin-top: 12px; }
-.code-turn-interrupted p { margin: 0 0 8px; color: #fbbf24; font-size: 0.9rem; }
 .code-turn-continue {
     padding: 8px 18px;
     border: 1px solid #00d97e;

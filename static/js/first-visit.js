@@ -144,6 +144,7 @@
         if (is('claude.ai')) return 'claude';
         if (/(^|\.)google\.[a-z.]+$/.test(host)) return 'google';
         if (is('bing.com')) return 'bing';
+        if (is('baidu.com')) return 'baidu';
         if (is('duckduckgo.com')) return 'duckduckgo';
         if (is('search.brave.com')) return 'brave';
         if (is('yahoo.com')) return 'yahoo';

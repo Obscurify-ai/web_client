@@ -309,6 +309,41 @@ a:hover {
     background-color: rgba(0, 217, 126, 0.05);
 }
 
+/* Wide prose tables from markdown (class set server-side by content::mobile_tables, each
+   cell labelled with its column header) stack into one labelled card per row on phones.
+   The header row stays in the markup for crawlers and screen readers. */
+@media (max-width: 600px) {
+    table.t-cards.t-cards { display: block; border: 0; overflow: visible; }
+    table.t-cards.t-cards thead {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+    }
+    table.t-cards.t-cards tbody,
+    table.t-cards.t-cards tr,
+    table.t-cards.t-cards td { display: block; width: auto; }
+    table.t-cards.t-cards tr {
+        border: 1px solid var(--border-color, #2a2d35);
+        border-radius: 10px;
+        margin: 0 0 0.8rem;
+        padding: 0.2rem 0.85rem 0.5rem;
+    }
+    table.t-cards.t-cards td { border: 0; padding: 0.3rem 0; }
+    table.t-cards.t-cards td:first-child {
+        font-weight: 700;
+        color: #fff;
+        font-size: 1.02rem;
+        border-bottom: 1px solid var(--border-color, #2a2d35);
+        padding: 0.55rem 0;
+        margin-bottom: 0.2rem;
+    }
+    table.t-cards.t-cards td:not(:first-child)::before {
+        content: attr(data-label);
+        display: block;
+        color: #8a8f98;
+        font-size: 0.8rem;
+        margin-bottom: 0.1rem;
+    }
+}
+
 /* Footer */
 footer {
     background-color: var(--container-bg, #000);

@@ -182,6 +182,8 @@ const chatStore = (function () {
     // show it, unless an answer is being written here (its save keeps both, chat-conversations.js).
     function openChatChangedElsewhere(changed, deleted) {
         if (typeof currentConversationId === 'undefined' || !currentConversationId) return;
+        if (typeof activeRuns !== 'undefined' && activeRuns.has(currentConversationId)) return;
+        if (typeof tempConversations !== 'undefined' && tempConversations.has(currentConversationId)) return;
         if (typeof isGeneratingResponse !== 'undefined' && isGeneratingResponse) return;
         if (deleted.includes(currentConversationId)) { if (typeof startNewConversation === 'function') startNewConversation(); return; }
         if (!changed.includes(currentConversationId)) return;

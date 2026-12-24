@@ -8,6 +8,7 @@
 {% block description %}Manage your Obscurify account, deposit cryptocurrency, and view your API usage.{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="/static/styles/add-credits.css?v=1">
 <style>
 
     .account-container {
@@ -16,20 +17,24 @@
         padding: 0 20px;
     }
 
+
     .account-header {
         text-align: center;
         margin-bottom: 32px;
     }
+
 
     .account-header h1 {
         font-size: 2rem;
         margin-bottom: 8px;
     }
 
+
     .account-header p {
         color: #888;
         margin: 0;
     }
+
 
     .account-card {
         background: var(--container-bg);
@@ -39,10 +44,6 @@
         margin-bottom: 24px;
     }
 
-    .mirrors-list { list-style: none; padding: 0; margin: 12px 0 0; }
-    .mirrors-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border-color, #333); }
-    .mirrors-list a { word-break: break-all; }
-    .mirrors-note { margin: 0; opacity: .8; }
     .account-card h3 {
         color: #fff;
         margin: 0 0 20px 0;
@@ -51,6 +52,7 @@
         align-items: center;
         gap: 8px;
     }
+
 
     .account-number-display {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -66,49 +68,9 @@
         user-select: all;
     }
 
+
     .account-number-display { font-size: clamp(0.75rem, 3.6vw, 1.3rem); letter-spacing: 0.02em; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
 
-    .notice-box {
-        padding: 14px 16px;
-        border-radius: 10px;
-        background: rgba(0, 217, 126, 0.08);
-        border: 1px solid rgba(0, 217, 126, 0.3);
-        margin-bottom: 16px;
-    }
-
-    .voucher-explainer {
-        color: #aaa;
-        font-size: 0.88rem;
-        line-height: 1.5;
-        margin: 0 0 16px 0;
-    }
-
-    /* The payment panel sits under Add Credits, or under the plan being paid for. */
-    #payPanel [hidden], #planPayment [hidden], #planPayment[hidden], #addCreditsBtn[hidden], #creditIntro[hidden] {
-        display: none !important;
-    }
-
-    .pay-label {
-        color: #888;
-        font-size: 0.78rem;
-        font-weight: 600;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        margin: 0 0 8px 0;
-    }
-
-    #planPayment {
-        margin-top: 16px;
-        padding: 18px 16px;
-        border: 1px solid var(--accent-color);
-        border-radius: 10px;
-    }
-
-    #planPayment h4 {
-        color: #fff;
-        margin: 0 0 12px 0;
-        font-size: 1rem;
-    }
 
     #planStatus:not(:empty) {
         color: var(--accent-color);
@@ -116,141 +78,6 @@
         margin: 12px 0 0 0;
     }
 
-    .pay-other {
-        display: block;
-        width: 100%;
-        margin-top: 12px;
-        padding: 8px;
-        background: none;
-        border: 0;
-        color: #aaa;
-        font: inherit;
-        font-size: 0.88rem;
-        text-decoration: underline;
-        cursor: pointer;
-    }
-
-    .voucher-item {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 12px;
-        padding: 12px 14px;
-        background: var(--bg-color);
-        border: 1px solid var(--border-color);
-        border-radius: 8px;
-        margin-bottom: 8px;
-    }
-
-    .voucher-title {
-        color: #fff;
-        font-weight: 600;
-    }
-
-    .voucher-detail {
-        color: #888;
-        font-size: 0.82rem;
-        margin-top: 2px;
-    }
-
-    .voucher-actions {
-        display: flex;
-        gap: 6px;
-        flex-shrink: 0;
-    }
-
-    .voucher-btn {
-        padding: 6px 12px;
-        font-size: 0.8rem;
-    }
-
-    #voucherSection .crypto-currency-pills,
-    #planPayment .crypto-currency-pills {
-        flex-wrap: wrap;
-    }
-
-    /* Network under ETH/USDC/USDT: a quieter second row */
-    #voucherCryptoPills .pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-    }
-
-    #payPanel .network-pills {
-        margin-top: -6px;
-    }
-
-    #payPanel .network-pills .pill {
-        padding: 5px 12px;
-        font-size: 0.8rem;
-    }
-
-    .deposit-address .network-note {
-        color: #888;
-        font-size: 0.78rem;
-        margin-top: 4px;
-    }
-
-    .blind-toggle {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        color: #ccc;
-        font-size: 0.88rem;
-        margin: 4px 0 8px 0;
-        cursor: pointer;
-    }
-
-    .blind-toggle input {
-        width: 18px;
-        height: 18px;
-        accent-color: #f59e0b;
-        margin: 0;
-    }
-
-    .blind-warning {
-        padding: 12px 14px;
-        border-radius: 10px;
-        background: rgba(239, 68, 68, 0.1);
-        border: 1px solid rgba(239, 68, 68, 0.55);
-        color: #fecaca;
-        font-size: 0.88rem;
-        line-height: 1.5;
-        margin-bottom: 8px;
-    }
-
-    .blind-warning strong {
-        display: block;
-        color: #fff;
-        margin-bottom: 4px;
-    }
-
-    .blind-warning a {
-        color: var(--accent-color);
-    }
-
-    .blind-warning[hidden] {
-        display: none;
-    }
-
-    @media (max-width: 560px) {
-        .voucher-item {
-            flex-direction: column;
-            align-items: stretch;
-        }
-
-        .voucher-actions {
-            width: 100%;
-        }
-
-        .voucher-actions .voucher-btn {
-            flex: 1;
-        }
-
-        #voucherSection .token-input-group {
-            flex-direction: column;
-        }
-    }
 
     .legacy-login summary {
         color: #888;
@@ -259,31 +86,11 @@
         text-align: center;
     }
 
+
     .token-section {
         margin-bottom: 24px;
     }
 
-    .token-input-group {
-        display: flex;
-        gap: 12px;
-        margin-bottom: 16px;
-    }
-
-    .token-input-group input {
-        flex: 1;
-        padding: 12px 16px;
-        font-size: 1rem;
-        color: var(--text-color);
-        background-color: var(--bg-color);
-        border: 1px solid var(--border-color);
-        border-radius: 8px;
-        transition: border-color 0.2s, box-shadow 0.2s;
-    }
-
-    .token-input-group input:focus {
-        outline: none;
-        border-color: var(--accent-color);
-    }
 
     .balance-display {
         background: rgba(0, 217, 126, 0.1);
@@ -293,11 +100,13 @@
         text-align: center;
     }
 
+
     .balance-display .balance-label {
         color: #888;
         font-size: 0.9rem;
         margin-bottom: 4px;
     }
+
 
     .balance-display .balance-value {
         color: var(--accent-color);
@@ -305,20 +114,34 @@
         font-weight: 700;
     }
 
-    .action-buttons {
-        display: flex;
-        gap: 12px;
-        margin-top: 20px;
+
+    .balance-split {
+        margin: 12px 0 0 0;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 4px 12px;
+        text-align: left;
+        font-size: 0.9rem;
+        color: #bbb;
     }
 
-    .action-buttons .btn {
-        flex: 1;
-        padding: 12px 16px;
+
+    .balance-how {
+        display: block;
+        margin-top: 8px;
+        text-align: left;
+        font-size: 0.85rem;
+        color: var(--accent-color);
     }
 
-    .deposit-section {
-        margin-top: 24px;
+
+    .balance-split dd {
+        margin: 0;
+        text-align: right;
+        color: #fff;
+        font-variant-numeric: tabular-nums;
     }
+
 
     .invoice-input {
         display: flex;
@@ -327,11 +150,13 @@
         margin-bottom: 16px;
     }
 
+
     .invoice-input label {
         color: #888;
         font-size: 0.9rem;
         white-space: nowrap;
     }
+
 
     .invoice-input input {
         width: 100px;
@@ -344,169 +169,30 @@
         text-align: center;
     }
 
+
     .invoice-input input:focus {
         outline: none;
         border-color: var(--accent-color);
     }
 
-    /* Payment method toggle */
-    .payment-method-toggle {
-        display: flex;
-        gap: 8px;
-        margin-bottom: 20px;
-    }
-
-    .payment-method-toggle .method-btn {
-        flex: 1;
-        padding: 12px 16px;
-        background: var(--bg-color);
-        border: 1px solid var(--border-color);
-        border-radius: 8px;
-        color: #888;
-        font-size: 0.9rem;
-        font-weight: 500;
-        cursor: pointer;
-        transition: all 0.2s;
-        text-align: center;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-    }
-
-    .payment-method-toggle .method-btn:hover {
-        border-color: var(--accent-color);
-        color: #ccc;
-    }
-
-    .payment-method-toggle .method-btn.active {
-        border-color: var(--accent-color);
-        background: rgba(0, 217, 126, 0.1);
-        color: #fff;
-    }
-
-    .payment-method-toggle .method-btn svg {
-        flex-shrink: 0;
-    }
-
-    /* Crypto currency pills */
-    .crypto-currency-pills {
-        display: flex;
-        gap: 8px;
-        margin-bottom: 16px;
-    }
-
-    .crypto-currency-pills .pill {
-        padding: 8px 16px;
-        background: var(--bg-color);
-        border: 1px solid var(--border-color);
-        border-radius: 20px;
-        color: #888;
-        font-size: 0.85rem;
-        cursor: pointer;
-        transition: all 0.2s;
-    }
-
-    .crypto-currency-pills .pill:hover {
-        border-color: var(--accent-color);
-        color: #ccc;
-    }
-
-    .crypto-currency-pills .pill.active {
-        border-color: var(--accent-color);
-        background: rgba(0, 217, 126, 0.1);
-        color: #fff;
-    }
-
-    .deposit-addresses {
-        margin-top: 20px;
-    }
-
-    .deposit-address {
-        background: var(--bg-color);
-        border: 1px solid var(--border-color);
-        border-radius: 8px;
-        padding: 16px;
-        margin-bottom: 12px;
-        cursor: pointer;
-        transition: all 0.2s;
-        display: flex;
-        align-items: center;
-        gap: 16px;
-    }
-
-    .deposit-address:hover {
-        border-color: var(--accent-color);
-        background: rgba(0, 217, 126, 0.05);
-    }
-
-    .deposit-address .address-info {
-        flex: 1;
-        min-width: 0;
-    }
-
-    .deposit-address .currency {
-        color: var(--accent-secondary);
-        font-weight: 600;
-        font-size: 0.85rem;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        margin-bottom: 8px;
-    }
-
-    .deposit-address .address {
-        font-family: 'SF Mono', 'Monaco', 'Consolas', monospace;
-        font-size: 0.85rem;
-        word-break: break-all;
-        color: var(--text-color);
-    }
-
-    .deposit-address .copy-hint {
-        color: #666;
-        font-size: 0.8rem;
-        margin-top: 8px;
-    }
-
-    .deposit-address .qr-code {
-        flex-shrink: 0;
-        width: 200px;
-        height: 200px;
-    }
-
-    .deposit-address .qr-code img {
-        width: 100%;
-        height: 100%;
-        display: block;
-        border-radius: 6px;
-    }
-
-    @media (max-width: 600px) {
-        .deposit-address {
-            flex-direction: column-reverse;
-            text-align: center;
-        }
-
-        .deposit-address .qr-code {
-            width: 160px;
-            height: 160px;
-            margin: 0 auto;
-        }
-
-        .deposit-address .address-info {
-            width: 100%;
-        }
-    }
 
     .api-private-note { color: #aaa; font-size: 0.88rem; line-height: 1.5; margin: 12px 0 0; }
+
     .api-private-note a { color: var(--accent-color); }
+
     .scrub-toggle { display: flex; align-items: flex-start; gap: 8px; color: #ddd; font-size: 0.88rem; line-height: 1.4; margin-top: 6px; cursor: pointer; }
+
     .key-limit-btn { margin-top: 6px; padding: 0; background: none; border: 0; color: var(--accent-color); font: inherit; font-size: 0.88rem; cursor: pointer; text-decoration: underline; }
+
     .scrub-toggle input { margin-top: 2px; accent-color: var(--accent-color); }
+
     .scrub-all { margin-top: 14px; }
+
     .transactions-section h3,
     .usage-section h3 {
         margin-bottom: 16px;
     }
+
 
     .usage-sub-header {
         display: flex;
@@ -517,11 +203,13 @@
         margin-bottom: 12px;
     }
 
+
     .usage-sub-header h4 {
         color: #fff;
         margin: 0;
         font-size: 1rem;
     }
+
 
     .usage-note {
         color: #888;
@@ -530,14 +218,17 @@
         margin: 16px 0 0 0;
     }
 
+
     .api-usage-block {
         margin-top: 4px;
     }
+
 
     #subUsageBlock:not([hidden]) + .api-usage-block {
         border-top: 1px solid var(--border-color);
         padding-top: 20px;
     }
+
 
     .usage-stat .stat-sub {
         color: #888;
@@ -545,10 +236,12 @@
         margin-top: 4px;
     }
 
+
     .usage-model {
         white-space: normal !important;
         word-break: break-word;
     }
+
 
     .spend-tabs {
         display: flex;
@@ -557,6 +250,7 @@
         flex-wrap: wrap;
         justify-content: flex-end;
     }
+
 
     .spend-tabs .pill {
         padding: 7px 14px;
@@ -568,11 +262,13 @@
         cursor: pointer;
     }
 
+
     .spend-tabs .pill.active {
         border-color: var(--accent-color);
         background: rgba(0, 217, 126, 0.1);
         color: #fff;
     }
+
 
     .spend-heading {
         display: flex;
@@ -584,17 +280,21 @@
         font-size: 0.9rem;
     }
 
+
     .spend-heading strong {
         color: #fff;
     }
+
 
     .spend-row {
         cursor: pointer;
     }
 
+
     .spend-row td:first-child {
         white-space: nowrap;
     }
+
 
     .spend-meter {
         height: 4px;
@@ -604,6 +304,7 @@
         overflow: hidden;
     }
 
+
     .spend-bar {
         height: 100%;
         border-radius: 2px;
@@ -611,10 +312,12 @@
         opacity: 0.7;
     }
 
+
     .spend-sub {
         color: #888;
         font-size: 0.8rem;
     }
+
 
     .spend-amount {
         text-align: right !important;
@@ -622,13 +325,16 @@
         font-variant-numeric: tabular-nums;
     }
 
+
     .spend-credit {
         color: #5cb85c;
     }
 
+
     .spend-debit {
         color: #f87171;
     }
+
 
     .transactions-section .pagination,
     .usage-section .pagination {
@@ -636,11 +342,13 @@
         align-items: center;
     }
 
+
     .spend-page-info {
         color: #888;
         font-size: 0.85rem;
         margin-right: auto;
     }
+
 
     .transactions-section .page-link.disabled,
     .usage-section .page-link.disabled {
@@ -648,15 +356,18 @@
         pointer-events: none;
     }
 
+
     .transactions-section td,
     .usage-section td {
         white-space: nowrap;
     }
 
+
     .transactions-section td .spend-sub,
     .usage-section td .spend-sub {
         white-space: normal;
     }
+
 
     .spend-amount-stack {
         display: flex;
@@ -664,22 +375,25 @@
         align-items: flex-end;
         gap: 2px;
     }
+@media (max-width: 480px) {
 
-    @media (max-width: 480px) {
         .transactions-section,
         .usage-section {
             padding: 18px 14px;
         }
 
+
         .spend-tabs {
             flex-wrap: nowrap;
         }
+
 
         .spend-tabs .pill {
             flex: 1;
             padding: 7px 4px;
             white-space: nowrap;
         }
+
 
         .transactions-section .table th,
         .transactions-section .table td,
@@ -688,24 +402,29 @@
             padding: 0.7rem 0.35rem;
         }
 
+
         .spend-heading {
             flex-direction: column;
             gap: 2px;
         }
 
+
         .spend-page-info {
             font-size: 0.75rem;
         }
+
 
         .transactions-section td.spend-when,
         .usage-section td.spend-when {
             white-space: normal;
         }
-    }
+}
+
 
     .table-container {
         overflow-x: auto;
     }
+
 
     .empty-state {
         text-align: center;
@@ -713,10 +432,12 @@
         color: #666;
     }
 
+
     .pagination {
         justify-content: center;
         margin-top: 20px;
     }
+
 
     .new-user-notice {
         background: transparent;
@@ -727,24 +448,29 @@
         text-align: center;
     }
 
+
     .new-user-notice p {
         margin: 0 0 12px 0;
         color: #ccc;
     }
+
 
     .new-user-notice a {
         color: var(--accent-secondary);
         font-weight: 600;
     }
 
+
     /* Tier management section */
     .tier-section {
         display: none;
     }
 
+
     .tier-section.visible {
         display: block;
     }
+
 
     .current-tier-display {
         display: flex;
@@ -757,11 +483,13 @@
         margin-bottom: 20px;
     }
 
+
     .current-tier-info .tier-label {
         color: #888;
         font-size: 0.85rem;
         margin-bottom: 4px;
     }
+
 
     .current-tier-info .tier-name {
         color: #fff;
@@ -769,11 +497,13 @@
         font-weight: 600;
     }
 
+
     .tier-price {
         color: var(--accent-color);
         font-size: 1.5rem;
         font-weight: 700;
     }
+
 
     .tier-price span {
         font-size: 0.9rem;
@@ -781,12 +511,14 @@
         color: #888;
     }
 
+
     .usage-stats {
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 12px;
         margin-bottom: 20px;
     }
+
 
     .usage-stat {
         background: var(--bg-color);
@@ -796,11 +528,13 @@
         text-align: center;
     }
 
+
     .usage-stat .stat-label {
         color: #888;
         font-size: 0.8rem;
         margin-bottom: 4px;
     }
+
 
     .usage-stat .stat-value {
         color: #fff;
@@ -808,15 +542,78 @@
         font-weight: 600;
     }
 
+
     .usage-stat .stat-value.warning {
         color: #fbbf24;
     }
+
 
     .usage-stat .stat-value.critical {
         color: #f87171;
     }
 
+
+    #voucherPlanTerm [hidden], #voucherPlanTerm[hidden] { display: none; }
+    #voucherPlanTerm { flex-wrap: wrap; }
+    #voucherPlanTerm .pill { min-height: 42px; white-space: normal; }
+    .renewal-summary[hidden], .renewal-summary [hidden] {
+        display: none;
+    }
+    .renewal-summary {
+        margin: 14px 0 0;
+        padding: 14px 16px;
+        border-radius: 10px;
+        border: 1px solid var(--border-color);
+        background: rgba(255, 255, 255, 0.02);
+    }
+    .renewal-summary.short {
+        border-color: rgba(251, 191, 36, 0.45);
+        background: rgba(251, 191, 36, 0.06);
+    }
+    .renewal-summary.covered {
+        border-color: rgba(0, 217, 126, 0.35);
+        background: rgba(0, 217, 126, 0.05);
+    }
+    .renewal-summary-line {
+        margin: 0;
+        color: #e5e7eb;
+        font-size: 0.9rem;
+        line-height: 1.5;
+    }
+    .renewal-summary-detail {
+        margin: 6px 0 0;
+        color: #d1d5db;
+        font-size: 0.88rem;
+        line-height: 1.5;
+    }
+    .renewal-summary.short .renewal-summary-detail {
+        color: #fde68a;
+    }
+    .renewal-summary-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 12px;
+    }
+    .renewal-summary-actions .btn {
+        padding: 8px 14px;
+        font-size: 0.86rem;
+        min-height: 40px;
+    }
+    .renewal-summary-disclosure {
+        margin: 8px 0 0;
+        color: #d1d5db;
+        font-size: 0.83rem;
+        line-height: 1.45;
+    }
+    .renewal-summary-status {
+        margin: 8px 0 0;
+        color: #f87171;
+        font-size: 0.85rem;
+        line-height: 1.45;
+    }
     .billing-choice { display: flex; gap: 8px; margin: 0 0 12px; }
+
     .billing-option {
         flex: 1;
         min-height: 40px;
@@ -828,12 +625,15 @@
         cursor: pointer;
         font: inherit;
     }
+
     .billing-option.active { color: #fff; border-color: #fff; font-weight: 600; }
+
 
     .tier-options {
         display: grid;
         gap: 12px;
     }
+
 
     .tier-group-heading {
         color: var(--accent-color, #00d97e);
@@ -843,6 +643,7 @@
         letter-spacing: 0.06em;
         margin: 10px 0 0 0;
     }
+
 
     .tier-option {
         display: flex;
@@ -856,15 +657,18 @@
         transition: all 0.2s;
     }
 
+
     .tier-option:hover {
         border-color: var(--accent-color);
         background: rgba(0, 217, 126, 0.05);
     }
 
+
     .tier-option.current {
         border-color: rgba(0, 217, 126, 0.5);
         background: rgba(0, 217, 126, 0.1);
     }
+
 
     .tier-option .tier-details h4 {
         color: #fff;
@@ -872,11 +676,13 @@
         font-size: 1rem;
     }
 
+
     .tier-option .tier-details p {
         color: #888;
         margin: 0;
         font-size: 0.85rem;
     }
+
 
     .tier-option .tier-details ul.tier-points {
         list-style: disc;
@@ -887,9 +693,11 @@
         line-height: 1.45;
     }
 
+
     .tier-option .tier-details ul.tier-points li {
         margin: 2px 0;
     }
+
 
     .tier-option .tier-details p.tier-terms {
         color: #888;
@@ -897,21 +705,25 @@
         font-size: 0.8rem;
     }
 
+
     .tier-option .tier-action {
         color: var(--accent-color);
         font-weight: 600;
         font-size: 0.9rem;
     }
 
+
     .tier-option.current .tier-action {
         color: #4ade80;
     }
 
+
     .token-management {
-        margin-top: 0;
-        padding-top: 0;
-        border-top: 0;
+        margin-top: 16px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border-color);
     }
+
 
     .token-management-header {
         display: flex;
@@ -921,17 +733,20 @@
         margin-bottom: 8px;
     }
 
+
     .token-management-header h4 {
         color: #fff;
         margin: 0;
         font-size: 1rem;
     }
 
+
     .new-api-key {
         display: flex;
         gap: 10px;
         margin-top: 12px;
     }
+
 
     .new-api-key input {
         flex: 1;
@@ -944,17 +759,20 @@
         font-size: 0.9rem;
     }
 
+
     .token-name {
         color: #fff;
         font-weight: 600;
         margin-bottom: 2px;
     }
 
+
     .token-list-items {
         display: grid;
         gap: 10px;
         margin-top: 14px;
     }
+
 
     .token-item {
         display: flex;
@@ -967,9 +785,11 @@
         padding: 12px 14px;
     }
 
+
     .token-item-info {
         min-width: 0;
     }
+
 
     .token-mask {
         color: #fff;
@@ -979,16 +799,19 @@
         word-break: break-all;
     }
 
+
     .token-date {
         color: #888;
         font-size: 0.8rem;
     }
+
 
     .token-delete-btn {
         flex-shrink: 0;
         padding: 8px 12px;
         font-size: 0.85rem;
     }
+
 
     .token-display-box {
         background: var(--bg-color);
@@ -1006,6 +829,7 @@
         line-height: 1.5;
     }
 
+
     /* Subscription Modal */
     .modal-overlay {
         display: none;
@@ -1021,9 +845,11 @@
         backdrop-filter: blur(4px);
     }
 
+
     .modal-overlay.visible {
         display: flex;
     }
+
 
     .modal-content {
         background: #15181d;
@@ -1037,6 +863,7 @@
         animation: modalSlideIn 0.2s ease-out;
     }
 
+
     @keyframes modalSlideIn {
         from {
             opacity: 0;
@@ -1047,6 +874,7 @@
             transform: translateY(0);
         }
     }
+
 
     .modal-icon {
         width: 64px;
@@ -1060,6 +888,7 @@
         font-size: 28px;
     }
 
+
     .modal-title {
         color: #fff;
         font-size: 1.4rem;
@@ -1067,11 +896,13 @@
         margin: 0 0 8px 0;
     }
 
+
     .modal-subtitle {
         color: #c8ccd2;
         font-size: 0.95rem;
         margin: 0 0 24px 0;
     }
+
 
     .modal-price {
         background: rgba(0, 217, 126, 0.1);
@@ -1081,21 +912,25 @@
         margin-bottom: 24px;
     }
 
+
     .modal-price .price-amount {
         color: var(--accent-color);
         font-size: 2rem;
         font-weight: 700;
     }
 
+
     .modal-price .price-period {
         color: #888;
         font-size: 0.9rem;
     }
 
+
     .modal-features {
         text-align: left;
         margin-bottom: 24px;
     }
+
 
     .modal-features li {
         color: #ccc;
@@ -1107,16 +942,19 @@
         gap: 8px;
     }
 
+
     .modal-features li::before {
         content: "✓";
         color: #4ade80;
         font-weight: bold;
     }
 
+
     .modal-actions {
         display: flex;
         gap: 12px;
     }
+
 
     .modal-actions .btn {
         flex: 1;
@@ -1124,16 +962,19 @@
         font-size: 1rem;
     }
 
+
     .modal-actions .btn-cancel {
         background: transparent;
         border: 1px solid var(--border-color);
         color: #888;
     }
 
+
     .modal-actions .btn-cancel:hover {
         border-color: #666;
         color: #fff;
     }
+
 
     .modal-note {
         color: #666;
@@ -1141,10 +982,12 @@
         margin-top: 16px;
     }
 
+
     /* Delete account */
     .delete-account-section h3 {
         color: #f87171;
     }
+
 
     .delete-account-section p {
         color: #aaa;
@@ -1152,11 +995,13 @@
         line-height: 1.5;
     }
 
+
     .btn-delete-account {
         background: transparent;
         border: 1px solid rgba(248, 113, 113, 0.6);
         color: #f87171;
     }
+
 
     .btn-delete-account:hover:not(:disabled) {
         background: rgba(248, 113, 113, 0.12);
@@ -1164,10 +1009,12 @@
         color: #fff;
     }
 
+
     .btn-delete-account:disabled {
         opacity: 0.5;
         cursor: not-allowed;
     }
+
 
     .delete-account-list {
         text-align: left;
@@ -1178,9 +1025,11 @@
         line-height: 1.5;
     }
 
+
     .delete-account-list li {
         margin-bottom: 6px;
     }
+
 
     .delete-account-heading {
         text-align: left;
@@ -1189,6 +1038,7 @@
         font-weight: 600;
         margin: 0 0 6px 0;
     }
+
 
     .delete-account-confirm {
         display: flex;
@@ -1202,10 +1052,12 @@
         cursor: pointer;
     }
 
+
     .delete-account-confirm input {
         margin-top: 3px;
         flex-shrink: 0;
     }
+
 </style>
 {% endblock %}
 
@@ -1217,7 +1069,248 @@
     </div>
 
     {% if logged_in %}
-    <!-- Logged in view -->
+    <!-- Subscription Tier Section -->
+    <div class="account-card tier-section" id="tierSection">
+        <h3>Subscription</h3>
+
+        <div class="current-tier-display">
+            <div class="current-tier-info">
+                <div class="tier-label">Current Plan</div>
+                <div class="tier-name" id="currentTierName">Pay As You Go</div>
+                {% if grandfathered_model_access %}<p class="tier-label">You permanently unlocked frontier and uncensored models under your previous offer.</p>{% endif %}
+                <div class="tier-label" id="proTrialNote" style="display: none; margin-top: 4px;"></div>
+                <div class="tier-label" id="switchNote" hidden style="margin-top: 4px;"><span id="switchNoteText"></span> <button type="button" class="billing-option" id="keepPlanBtn" onclick="keepPlan()"></button></div>
+            </div>
+            <div class="tier-price" id="currentTierPrice">$0<span>/mo</span></div>
+        </div>
+
+        <div id="renewalSummary" class="renewal-summary" hidden>
+            <p id="renewalLine" class="renewal-summary-line"></p>
+            <p id="renewalDetail" class="renewal-summary-detail"></p>
+            <div id="renewalActions" class="renewal-summary-actions" hidden>
+                <button type="button" id="renewalAddFundsBtn" class="btn btn-primary" hidden></button>
+                <button type="button" id="renewalAutoRefillBtn" class="btn btn-secondary" hidden></button>
+                <button type="button" id="renewalManageRefillBtn" class="btn btn-secondary" hidden>Manage Auto-Refill</button>
+            </div>
+            <p id="renewalDisclosure" class="renewal-summary-disclosure" hidden></p>
+            <p id="renewalActionStatus" class="renewal-summary-status" role="status" hidden></p>
+        </div>
+        <h4 style="color: #fff; margin: 24px 0 4px 0; font-size: 1rem;">Change Plan</h4>
+        <p style="color: #888; font-size: 0.85rem; margin: 0 0 12px 0;">Plans renew monthly from your balance. Pay once by card or crypto, or turn on optional Card Auto-Refill to cover renewals automatically.</p>
+        <div class="billing-choice" role="group" aria-label="Billing period"{% if !casual.has_yearly() && !pro.has_yearly() && !dev.has_yearly() && !max.has_yearly() %} style="display: none"{% endif %}>
+            <button type="button" class="billing-option active" id="billingMonthly" onclick="setPlanBilling('monthly')">Monthly</button>
+            <button type="button" class="billing-option" id="billingAnnual" onclick="setPlanBilling('annual')">{% if pro.has_yearly() && !pro.yearly_saving().is_empty() && !casual.has_yearly() && !dev.has_yearly() && !max.has_yearly() %}Yearly: {{ pro.yearly_saving() }}{% else if casual.yearly_saving() == pro.yearly_saving() && !casual.yearly_saving().is_empty() %}Yearly: {{ casual.yearly_saving() }}{% else %}Yearly{% endif %}</button>
+        </div>
+        <div class="tier-options">
+            <div class="tier-option" data-tier="pay_as_you_go" onclick="changeTier('pay_as_you_go')">
+                <div class="tier-details">
+                    <h4>{{ pay_as_you_go.name }} - {{ pay_as_you_go.price() }}/mo</h4>
+                    <ul class="tier-points">{% for point in pay_as_you_go.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
+                    {% if !pay_as_you_go.offer.terms.is_empty() %}<p class="tier-terms">{{ pay_as_you_go.offer.terms }}</p>{% endif %}
+                </div>
+                <div class="tier-action" id="action-pay_as_you_go">Select</div>
+            </div>
+            <h5 class="tier-group-heading">For chat</h5>
+            <div class="tier-option" data-tier="casual" data-name="{{ casual.name }}" data-month="{{ casual.monthly_cents() }}" data-year="{{ casual.annual_cents() }}" onclick="changeTier('casual')">
+                <div class="tier-details">
+                    <h4>{{ casual.name }} - <span class="plan-monthly-price">{{ casual.price() }}/mo</span><span class="plan-annual-price" hidden>{% if casual.has_yearly() %}{{ casual.annual_price() }}/yr{% else %}{{ casual.price() }}/mo, monthly only{% endif %}</span></h4>
+                    <ul class="tier-points">{% for point in casual.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
+                    {% if !casual.offer.terms.is_empty() %}<p class="tier-terms">{{ casual.offer.terms }}</p>{% endif %}
+                </div>
+                <div class="tier-action" id="action-casual">Upgrade</div>
+            </div>
+            <div class="tier-option" data-tier="pro" data-name="{{ pro.name }}" data-month="{{ pro.monthly_cents() }}" data-year="{{ pro.annual_cents() }}" onclick="changeTier('pro')">
+                <div class="tier-details">
+                    <h4>{{ pro.name }} - <span class="plan-monthly-price">{{ pro.price() }}/mo</span><span class="plan-annual-price" hidden>{% if pro.has_yearly() %}{{ pro.annual_price() }}/yr{% else %}{{ pro.price() }}/mo, monthly only{% endif %}</span></h4>
+                    <ul class="tier-points">{% for point in pro.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
+                    {% if !pro.offer.terms.is_empty() %}<p class="tier-terms">{{ pro.offer.terms }}</p>{% endif %}
+                </div>
+                <div class="tier-action" id="action-pro">Upgrade</div>
+            </div>
+            <h5 class="tier-group-heading">For agents and coding tools</h5>
+            <div class="tier-option" data-tier="dev" data-name="{{ dev.name }}" data-month="{{ dev.monthly_cents() }}" data-year="{{ dev.annual_cents() }}" onclick="changeTier('dev')">
+                <div class="tier-details">
+                    <h4>{{ dev.name }} - <span class="plan-monthly-price">{{ dev.price() }}/mo</span><span class="plan-annual-price" hidden>{% if dev.has_yearly() %}{{ dev.annual_price() }}/yr{% else %}{{ dev.price() }}/mo, monthly only{% endif %}</span></h4>
+                    <ul class="tier-points">{% for point in dev.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
+                    {% if !dev.offer.terms.is_empty() %}<p class="tier-terms">{{ dev.offer.terms }}</p>{% endif %}
+                </div>
+                <div class="tier-action" id="action-dev">Upgrade</div>
+            </div>
+            <div class="tier-option" data-tier="max" data-name="{{ max.name }}" data-month="{{ max.monthly_cents() }}" data-year="{{ max.annual_cents() }}" onclick="changeTier('max')">
+                <div class="tier-details">
+                    <h4>{{ max.name }} - <span class="plan-monthly-price">{{ max.price() }}/mo</span><span class="plan-annual-price" hidden>{% if max.has_yearly() %}{{ max.annual_price() }}/yr{% else %}{{ max.price() }}/mo, monthly only{% endif %}</span></h4>
+                    <ul class="tier-points">{% for point in max.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
+                    {% if !max.offer.terms.is_empty() %}<p class="tier-terms">{{ max.offer.terms }}</p>{% endif %}
+                </div>
+                <div class="tier-action" id="action-max">Upgrade</div>
+            </div>
+        </div>
+
+        <p id="planStatus" role="status"></p>
+        <!-- Paying for a plan: opened by Upgrade, holds the payment panel while it's open -->
+        <div id="planPayment" hidden>
+            <h4 id="planPayTitle"></h4>
+            <div class="crypto-currency-pills" id="voucherPlanTerm" role="radiogroup" aria-label="How long">
+                <button type="button" class="pill active" data-billing="monthly" role="radio" aria-checked="true">1 month</button>
+                <button type="button" class="pill" data-billing="quarterly" role="radio" aria-checked="false" hidden>3 months · 2 weeks free</button>
+                <button type="button" class="pill" data-billing="annual" role="radio" aria-checked="false">1 year · 2 months free</button>
+            </div>
+            <div id="voucherPlanSummary" class="voucher-explainer"></div>
+            <div id="planPaySlot"></div>
+            <button type="button" id="planPayCancel" class="pay-other">Cancel</button>
+        </div>
+        <div id="planPaymentList" style="margin-top: 16px;"></div>
+
+    </div>
+
+    <form autocomplete="on">
+        <div class="account-card">
+            <h3>Balance</h3>
+
+            <div class="balance-display">
+                <div class="balance-label">Current Balance</div>
+                <div class="balance-value" id="accountBalanceResult">$0.00</div>
+                <!-- Where it is, when this device's private wallet holds some: the API key spends
+                     only what is on the account. -->
+                <div id="balanceSplit" hidden>
+                    <dl class="balance-split">
+                        <dt>On your account (API key)</dt>
+                        <dd id="balanceOnAccount">$0.00</dd>
+                        <dt>In this device's private wallet</dt>
+                        <dd id="balanceInWallet">$0.00</dd>
+                    </dl>
+                    <a class="balance-how" href="/blog/unlinkable_inference#your-balance-and-your-api-key" target="_blank" rel="noopener">How this works</a>
+                </div>
+            </div>
+
+            <!-- Referred-user deposit bonus notice -->
+            <div id="referredDepositNotice" style="display: none; margin-top: 16px; padding: 14px 16px; background: transparent; border: 1px solid rgba(34, 197, 94, 0.35); border-radius: 10px;">
+                <p id="referredDepositNoticeText" style="color: #4ade80; margin: 0; font-size: 0.92rem; line-height: 1.5; font-weight: 600;"></p>
+            </div>
+
+            <div class="deposit-section" id="voucherSection" style="margin-top: 24px;">
+                {% include "partials/add_credits_pay.html" %}
+                <div id="autoRefillNotice" class="notice-box" style="display: none; margin-top: 16px; background: rgba(251, 191, 36, 0.08); border-color: rgba(251, 191, 36, 0.4);">
+                    <p style="color: #ccc; margin: 0; font-size: 0.88rem; line-height: 1.5;">Card auto-refill is on: <span id="autoRefillAmount"></span> is added to your balance every month, so you don't run dry mid-month.</p>
+                    <button type="button" id="disableAutoRefillBtn" class="btn btn-secondary" style="margin-top: 10px; padding: 6px 14px; font-size: 0.85rem;">Cancel Auto-Refill</button>
+                </div>
+
+                <div id="autoRefillOffer" style="display: none; margin-top: 16px;">
+                    <h4 style="color: #fff; margin: 0 0 8px 0; font-size: 0.95rem;">Auto-Refill</h4>
+                    <p class="voucher-explainer" style="margin-bottom: 10px;">Have a fixed amount added to your balance every month by card. Charges today (added to your balance immediately) and monthly after. Cancel anytime.</p>
+                    <div class="crypto-currency-pills" id="autoRefillAmounts" style="margin-top: 4px;">
+                        <button type="button" class="pill" data-cents="500">$5/month</button>
+                        <button type="button" class="pill" data-cents="1000">$10/month</button>
+                        <button type="button" class="pill" data-cents="2000">$20/month</button>
+                        <button type="button" class="pill" data-cents="5000">$50/month</button>
+                    </div>
+                    <div class="token-input-group" style="margin-bottom: 4px;">
+                        <input type="number" id="autoRefillAmountInput" min="5" max="500" step="1" inputmode="decimal" placeholder="Amount per month, in US dollars" aria-label="Amount per month in US dollars">
+                    </div>
+                    <div class="action-buttons" style="margin-top: 8px;">
+                        <button type="button" id="startAutoRefillBtn" class="btn btn-secondary">Set Up Auto-Refill</button>
+                    </div>
+                    <div id="autoRefillStatus" style="margin-top: 10px; font-size: 0.88rem; line-height: 1.5;"></div>
+                </div>
+
+                {% include "partials/add_credits_list.html" %}
+            </div>
+        </div>
+    </form>
+
+    <!-- Usage Section (separate from Transaction History accounting) -->
+    <div class="account-card usage-section" id="usageSection">
+        <h3>Usage</h3>
+
+        <div id="subUsageBlock" hidden>
+            <div class="usage-sub-header">
+                <h4>Subscription</h4>
+                <span class="spend-sub" id="subUsagePeriod">Current billing period</span>
+            </div>
+            <div class="usage-stats">
+                <div class="usage-stat">
+                    <div class="stat-label">Included Credit Used</div>
+                    <div class="stat-value" id="creditUsed">$0</div>
+                    <div class="stat-sub" id="creditBreakdown" hidden></div>
+                </div>
+                <div class="usage-stat">
+                    <div class="stat-label">Included Credit Left</div>
+                    <div class="stat-value" id="creditLeft">$0</div>
+                </div>
+                <div class="usage-stat" id="usageWeekStat" hidden>
+                    <div class="stat-label">This Week</div>
+                    <div class="stat-value" id="usageWeek">$0</div>
+                </div>
+                <div class="usage-stat" id="usage5hStat" hidden>
+                    <div class="stat-label">These 5 Hours</div>
+                    <div class="stat-value" id="usage5h">$0</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="api-usage-block" id="apiUsageBlock">
+            <div class="usage-sub-header">
+                <h4>Direct API</h4>
+                <span class="spend-sub" id="apiUsageTotals"></span>
+            </div>
+            <div class="spend-tabs" role="tablist" id="usageTabs">
+                <button type="button" class="pill active" data-view="day" role="tab">Daily</button>
+                <button type="button" class="pill" data-view="week" role="tab">Weekly</button>
+                <button type="button" class="pill" data-view="month" role="tab">Monthly</button>
+                <button type="button" class="pill" data-view="all" role="tab">All time</button>
+            </div>
+            <div class="spend-heading" id="usageHeading" style="display: none;"></div>
+            <div class="table-container">
+                <table class="table">
+                    <thead id="usageTableHead"></thead>
+                    <tbody id="usageTableBody">
+                        <tr>
+                            <td colspan="3" class="empty-state">Loading usage...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <nav>
+                <ul class="pagination">
+                    <li class="spend-page-info" id="usagePageInfo"></li>
+                    <li><a class="page-link" href="#" id="usageBack" style="display: none;">Back</a></li>
+                    <li><a class="page-link" href="#" id="usagePrevPage">Newer</a></li>
+                    <li><a class="page-link" href="#" id="usageNextPage">Older</a></li>
+                </ul>
+            </nav>
+            <p class="usage-note">Payments made with blind vouchers cannot be included in usage history. Only voucher purchases are recorded in transactions.</p>
+        </div>
+    </div>
+
+    <div class="account-card transactions-section">
+        <h3>Transaction History</h3>
+        <div class="spend-tabs" role="tablist" id="spendTabs">
+            <button type="button" class="pill active" data-view="day" role="tab">Daily</button>
+            <button type="button" class="pill" data-view="week" role="tab">Weekly</button>
+            <button type="button" class="pill" data-view="month" role="tab">Monthly</button>
+            <button type="button" class="pill" data-view="all" role="tab">All time</button>
+        </div>
+        <div class="spend-heading" id="spendHeading" style="display: none;"></div>
+        <div class="table-container">
+            <table class="table">
+                <thead id="transactionsTableHead"></thead>
+                <tbody id="transactionsTableBody">
+                    <tr>
+                        <td colspan="3" class="empty-state">Loading transactions...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <nav>
+            <ul class="pagination">
+                <li class="spend-page-info" id="spendPageInfo"></li>
+                <li><a class="page-link" href="#" id="spendBack" style="display: none;">Back</a></li>
+                <li><a class="page-link" href="#" id="prevPage">Newer</a></li>
+                <li><a class="page-link" href="#" id="nextPage">Older</a></li>
+            </ul>
+        </nav>
+    </div>
+
     <div class="account-card" style="margin-bottom: 24px;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
             <div>
@@ -1291,6 +1384,28 @@
             </div>
         </div>
 
+        <div class="token-management">
+            <div class="token-management-header">
+                <h4>API Keys</h4>
+            </div>
+            <div id="tokenListContainer">
+                <div class="empty-state">Loading keys...</div>
+            </div>
+            <form id="newApiKeyForm" class="new-api-key">
+                <input type="text" id="newApiKeyName" maxlength="60" placeholder="Name, such as Claude Code" aria-label="Name of the new API key" autocomplete="off">
+                <button type="submit" id="newApiKeyBtn" class="btn btn-secondary">New API Key</button>
+            </form>
+            <label class="scrub-toggle scrub-all"><input type="checkbox" id="scrubAllKeys"> <span>Scrub secrets on all keys: API keys, tokens, private keys and passwords in your prompts are replaced with placeholders before they reach the model. Off by default. <a href="/tutorials/secret_scrubbing">How it works</a></span></label>
+            <p class="api-private-note">Requests with these keys are tied to your account. To make API and agent requests unlinkable, like the chat, run the private-sessions proxy and point your tools at it. <a href="/tutorials/private_sessions">Set it up</a></p>
+        </div>
+    </div>
+
+    <div class="account-card delete-account-section" id="deleteAccountSection">
+        <h3>Delete Account</h3>
+        <p>Deletes your account number, API key, sign-ins and plan for good. Your remaining balance is lost, not refunded. Anonymous payment and usage records are kept for tax and legal reasons. <a href="/delete-account" style="color: var(--accent-color);">What's deleted and what's kept</a></p>
+        <div class="action-buttons">
+            <button type="button" id="deleteAccountBtn" class="btn btn-delete-account">Delete Account</button>
+        </div>
     </div>
     {% else %}
     <!-- Login form for non-logged in users -->
@@ -1338,390 +1453,6 @@
                 <a href="/reset_password" style="color: var(--accent-color);">Forgot your password?</a>
             </p>
         </details>
-    </div>
-
-    {% endif %}
-
-    {% if logged_in %}
-    <form autocomplete="on">
-        <div class="account-card">
-            <h3>Balance</h3>
-
-            <div class="balance-display">
-                <div class="balance-label">Current Balance</div>
-                <div class="balance-value" id="accountBalanceResult">$0.00</div>
-            </div>
-            {% if let Some(credit) = starter_credit_left %}
-            <p class="starter-credit-note" id="starterCreditNote" style="color: #4ade80; margin: 12px 0 0 0; font-size: 0.92rem;">You have ${{ credit }} of starter credit. Use it on any model your plan includes, in the chat or with your API key.</p>
-            {% endif %}
-
-            <!-- Referred-user deposit bonus notice -->
-            <div id="referredDepositNotice" style="display: none; margin-top: 16px; padding: 14px 16px; background: transparent; border: 1px solid rgba(34, 197, 94, 0.35); border-radius: 10px;">
-                <p id="referredDepositNoticeText" style="color: #4ade80; margin: 0; font-size: 0.92rem; line-height: 1.5; font-weight: 600;"></p>
-            </div>
-
-            <div class="deposit-section" id="voucherSection" style="margin-top: 24px;">
-                <h4 style="color: #fff; margin: 0 0 8px 0; font-size: 1rem;">Add Credits</h4>
-                <p class="voucher-explainer" id="creditIntro">Pay by card or crypto. It goes on your balance as soon as the payment confirms, even if you close this page.</p>
-                <button type="button" id="addCreditsBtn" class="btn btn-secondary" hidden>Add Credits</button>
-
-                <div id="creditPaySlot">
-                <div id="payPanel">
-                <div id="payChooser">
-                <div class="pay-label" id="payMethodLabel">Payment Method</div>
-                <div class="payment-method-toggle" role="group" aria-labelledby="payMethodLabel">
-                    <button type="button" class="method-btn active" id="voucherMethodCard">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
-                        Card
-                    </button>
-                    <button type="button" class="method-btn" id="voucherMethodCrypto">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.767 19.089c4.924.868 6.14-6.025 1.216-6.894m-1.216 6.894L5.86 18.047m5.908 1.042-.347 1.97m1.563-8.864c4.924.869 6.14-6.025 1.215-6.893m-1.215 6.893-3.94-.694m5.155-6.2L8.29 4.26m5.908 1.042.348-1.97M7.48 20.364l3.126-17.727"/></svg>
-                        Crypto
-                    </button>
-                </div>
-
-                <div class="crypto-currency-pills" id="voucherCryptoPills" style="display: none;">
-                    <button type="button" class="pill" data-currency="BTC"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23.638 14.904c-1.602 6.43-8.113 10.34-14.542 8.736C2.67 22.05-1.244 15.525.362 9.105 1.962 2.67 8.475-1.243 14.9.358c6.43 1.605 10.342 8.115 8.738 14.548v-.002zm-6.35-4.613c.24-1.59-.974-2.45-2.64-3.03l.54-2.153-1.315-.33-.525 2.107c-.345-.087-.705-.167-1.064-.25l.526-2.127-1.32-.33-.54 2.165c-.285-.067-.565-.132-.84-.2l-1.815-.45-.35 1.407s.975.225.955.236c.535.136.63.486.615.766l-1.477 5.92c-.075.166-.24.406-.614.314.015.02-.96-.24-.96-.24l-.66 1.51 1.71.426.93.242-.54 2.19 1.32.327.54-2.17c.36.1.705.19 1.05.273l-.51 2.154 1.32.33.545-2.19c2.24.427 3.93.257 4.64-1.774.57-1.637-.03-2.58-1.217-3.196.854-.193 1.5-.76 1.68-1.93h.01zm-3.01 4.22c-.404 1.64-3.157.75-4.05.53l.72-2.9c.896.23 3.757.67 3.33 2.37zm.41-4.24c-.37 1.49-2.662.735-3.405.55l.654-2.64c.744.18 3.137.524 2.75 2.084v.006z"/></svg>BTC</button>
-                    <button type="button" class="pill" data-currency="Lightning"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 1 4 13.5h6.2L9 23l10.5-13.5h-6.6z"/></svg>Lightning</button>
-                    <button type="button" class="pill active" data-currency="XMR"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.365 0 0 5.373 0 12.015c0 1.335.228 2.607.618 3.81h3.577V5.729L12 13.545l7.805-7.815v10.095h3.577c.389-1.203.618-2.475.618-3.81C24 5.375 18.635 0 12 0zm-1.788 15.307l-3.417-3.421v6.351H1.758C3.87 21.689 7.678 24 12 24s8.162-2.311 10.245-5.764h-5.04v-6.351l-3.386 3.421-1.788 1.79-1.814-1.79h-.005z"/></svg>XMR</button>
-                    {% if !evm_networks.is_empty() %}
-                    <button type="button" class="pill" data-currency="ETH"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.944 17.97L4.58 13.62 11.943 24l7.37-10.38-7.372 4.35h.003zM12.056 0L4.69 12.223l7.365 4.354 7.365-4.35L12.056 0z"/></svg>ETH</button>
-                    <button type="button" class="pill" data-currency="USDC"><svg width="16" height="16" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M16 0c8.837 0 16 7.163 16 16s-7.163 16-16 16S0 24.837 0 16 7.163 0 16 0zm3.352 5.56c-.244-.12-.488 0-.548.243-.061.061-.061.122-.061.243v.85l.01.104a.86.86 0 00.355.503c4.754 1.7 7.192 6.98 5.424 11.653-.914 2.55-2.925 4.491-5.424 5.402-.244.121-.365.303-.365.607v.85l.005.088a.45.45 0 00.36.397c.061 0 .183 0 .244-.06a10.895 10.895 0 007.13-13.717c-1.096-3.46-3.778-6.07-7.13-7.162zm-6.46-.06c-.061 0-.183 0-.244.06a10.895 10.895 0 00-7.13 13.717c1.096 3.4 3.717 6.01 7.13 7.102.244.121.488 0 .548-.243.061-.06.061-.122.061-.243v-.85l-.01-.08c-.042-.169-.199-.362-.355-.466-4.754-1.7-7.192-6.98-5.424-11.653.914-2.55 2.925-4.491 5.424-5.402.244-.121.365-.303.365-.607v-.85l-.005-.088a.45.45 0 00-.36-.397zm3.535 3.156h-.915l-.088.008c-.2.04-.346.212-.4.478v1.396l-.207.032c-1.708.304-2.778 1.483-2.778 2.942 0 2.002 1.218 2.791 3.778 3.095 1.707.303 2.255.668 2.255 1.639 0 .97-.853 1.638-2.011 1.638-1.585 0-2.133-.667-2.316-1.578-.06-.242-.244-.364-.427-.364h-1.036l-.079.007a.413.413 0 00-.347.418v.06l.033.18c.29 1.424 1.266 2.443 3.197 2.734v1.457l.008.088c.04.198.213.344.48.397h.914l.088-.008c.2-.04.346-.212.4-.477V21.34l.207-.04c1.713-.362 2.84-1.601 2.84-3.177 0-2.124-1.28-2.852-3.84-3.156-1.829-.243-2.194-.728-2.194-1.578 0-.85.61-1.396 1.828-1.396 1.097 0 1.707.364 2.011 1.275a.458.458 0 00.427.303h.975l.079-.006a.413.413 0 00.348-.419v-.06l-.037-.173a3.04 3.04 0 00-2.706-2.316V9.142l-.008-.088c-.04-.199-.213-.345-.48-.398z"/></svg>USDC</button>
-                    <button type="button" class="pill" data-currency="USDT"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.7538 10.5176c0 .6251-2.2379 1.1483-5.2381 1.2812l.0028.0007c-.0848.0064-.5233.0325-1.5012.0325-.7778 0-1.33-.0233-1.5237-.0325-3.0059-.1322-5.2495-.6555-5.2495-1.2819s2.2436-1.149 5.2495-1.2834v2.0442c.1965.0142.7594.0474 1.5372.0474.9334 0 1.4008-.0389 1.4849-.0466V9.2356c2.9994.1337 5.2381.657 5.2381 1.282zm5.19.5466L12.1248 22.389a.1803.1803 0 0 1-.2496 0L.0562 11.0635a.1781.1781 0 0 1-.0382-.2079l4.3762-9.1921a.1767.1767 0 0 1 .1626-.1026h14.8878a.1768.1768 0 0 1 .1612.1032l4.3762 9.1922a.1782.1782 0 0 1-.0382.2079zm-4.478-.4038c0-.8068-2.5515-1.4799-5.9473-1.6369V7.195h4.186V4.4055H6.3076V7.195h4.1852v1.8286c-3.4018.1562-5.9601.83-5.9601 1.6376 0 .8075 2.5583 1.4806 5.9601 1.6376v5.8618h3.025v-5.8639c3.394-.1563 5.948-.8295 5.948-1.6363z"/></svg>USDT</button>
-                    {% endif %}
-                </div>
-                {% if !evm_networks.is_empty() %}
-                <div class="crypto-currency-pills network-pills" id="voucherNetworkPills" role="radiogroup" aria-label="Network" hidden>
-                    {% for n in evm_networks %}
-                    <button type="button" class="pill{% if loop.first %} active{% endif %}" data-network="{{ n.key }}" data-tokens="{{ n.tokens }}">{{ n.label }}</button>
-                    {% endfor %}
-                </div>
-                {% endif %}
-
-                <div id="voucherAmountBlock">
-                <div class="pay-label">Amount</div>
-                <div class="crypto-currency-pills" id="voucherAmounts" style="margin-top: 4px;">
-                    <button type="button" class="pill" data-cents="500">$5</button>
-                    <button type="button" class="pill" data-cents="1000">$10</button>
-                    <button type="button" class="pill" data-cents="2000">$20</button>
-                    <button type="button" class="pill" data-cents="5000">$50</button>
-                    <button type="button" class="pill" data-cents="10000">$100</button>
-                </div>
-                <div class="token-input-group" style="margin-bottom: 4px;">
-                    <input type="number" id="voucherAmountInput" min="1" max="10000" step="0.01" inputmode="decimal" placeholder="Amount" aria-label="Amount in US dollars">
-                </div>
-                <div id="voucherAmountHint" style="color: #888; font-size: 0.82rem; min-height: 1.2em; margin-bottom: 8px;"></div>
-                </div>
-
-                <label class="blind-toggle" for="voucherBlindToggle" id="voucherBlindLabel">
-                    <input type="checkbox" id="voucherBlindToggle">
-                    <span>Blind voucher, so we can't tell which account paid</span>
-                </label>
-                <div id="voucherBlindWarning" class="blind-warning" role="alert" hidden>
-                    <strong>Keep this page open until the credit is on your balance.</strong>
-                    A blind voucher only exists in this browser until it is added: about 20 minutes for the payment to confirm, then up to an hour more.
-                    If you close the tab, or close Tor Browser (it deletes everything), the money is lost and we can't get it back.
-                    To leave early, press Copy Codes on the waiting voucher and keep them.
-                    <a href="/articles/blind_payments">How it works</a>
-                </div>
-
-                <div class="action-buttons" style="margin-top: 8px;">
-                    <button type="button" id="buyVoucherBtn" class="btn btn-secondary">Continue to Payment</button>
-                </div>
-                </div>
-
-                <div id="voucherPayment" class="deposit-addresses" style="margin-top: 12px;"></div>
-                <div id="voucherStatus" role="status" style="margin-top: 12px; font-size: 0.88rem; line-height: 1.5;"></div>
-                <button type="button" id="payBackBtn" class="pay-other" hidden>Back</button>
-                </div>
-                </div>
-
-                <div id="autoRefillNotice" class="notice-box" style="display: none; margin-top: 16px; background: rgba(251, 191, 36, 0.08); border-color: rgba(251, 191, 36, 0.4);">
-                    <p style="color: #ccc; margin: 0; font-size: 0.88rem; line-height: 1.5;">Card auto-refill is on: <span id="autoRefillAmount"></span> is added to your balance every month, so you don't run dry mid-month.</p>
-                    <button type="button" id="disableAutoRefillBtn" class="btn btn-secondary" style="margin-top: 10px; padding: 6px 14px; font-size: 0.85rem;">Cancel Auto-Refill</button>
-                </div>
-
-                <div id="autoRefillOffer" style="display: none; margin-top: 16px;">
-                    <h4 style="color: #fff; margin: 0 0 8px 0; font-size: 0.95rem;">Auto-Refill</h4>
-                    <p class="voucher-explainer" style="margin-bottom: 10px;">Have a fixed amount added to your balance every month by card.</p>
-                    <div class="crypto-currency-pills" id="autoRefillAmounts" style="margin-top: 4px;">
-                        <button type="button" class="pill" data-cents="500">$5/month</button>
-                        <button type="button" class="pill" data-cents="1000">$10/month</button>
-                        <button type="button" class="pill" data-cents="2000">$20/month</button>
-                        <button type="button" class="pill" data-cents="5000">$50/month</button>
-                    </div>
-                    <div class="token-input-group" style="margin-bottom: 4px;">
-                        <input type="number" id="autoRefillAmountInput" min="5" max="500" step="1" inputmode="decimal" placeholder="Amount per month, in US dollars" aria-label="Amount per month in US dollars">
-                    </div>
-                    <div class="action-buttons" style="margin-top: 8px;">
-                        <button type="button" id="startAutoRefillBtn" class="btn btn-secondary">Set Up Auto-Refill</button>
-                    </div>
-                    <div id="autoRefillStatus" style="margin-top: 10px; font-size: 0.88rem; line-height: 1.5;"></div>
-                </div>
-
-                <h4 id="voucherListHeading" style="color: #fff; margin: 24px 0 12px 0; font-size: 0.95rem; display: none;">In progress</h4>
-                <div id="voucherList"></div>
-
-                <div class="token-input-group" style="margin-top: 16px;">
-                    <input type="text" id="voucherCodeInput" placeholder="Paste a voucher code (obv1... or obt1-...)" autocomplete="off">
-                    <button type="button" id="redeemCodeBtn" class="btn btn-secondary" style="white-space: nowrap;">Add to Balance</button>
-                </div>
-            </div>
-        </div>
-    </form>
-    {% endif %}
-
-    {% if logged_in %}
-    <!-- Usage Section (separate from Transaction History accounting) -->
-    <div class="account-card usage-section" id="usageSection">
-        <h3>Usage</h3>
-
-        <div id="subUsageBlock" hidden>
-            <div class="usage-sub-header">
-                <h4>Subscription</h4>
-                <span class="spend-sub" id="subUsagePeriod">Current billing period</span>
-            </div>
-            <div class="usage-stats">
-                <div class="usage-stat">
-                    <div class="stat-label">Included Credit Used</div>
-                    <div class="stat-value" id="creditUsed">$0</div>
-                    <div class="stat-sub" id="creditBreakdown" hidden></div>
-                </div>
-                <div class="usage-stat">
-                    <div class="stat-label">Included Credit Left</div>
-                    <div class="stat-value" id="creditLeft">$0</div>
-                </div>
-                <div class="usage-stat" id="usageWeekStat" hidden>
-                    <div class="stat-label">This Week</div>
-                    <div class="stat-value" id="usageWeek">$0</div>
-                </div>
-                <div class="usage-stat" id="usage5hStat" hidden>
-                    <div class="stat-label">These 5 Hours</div>
-                    <div class="stat-value" id="usage5h">$0</div>
-                </div>
-            </div>
-        </div>
-
-        <div class="api-usage-block" id="apiUsageBlock">
-            <div class="usage-sub-header">
-                <h4>Direct API</h4>
-                <span class="spend-sub" id="apiUsageTotals"></span>
-            </div>
-            <div class="spend-tabs" role="tablist" id="usageTabs">
-                <button type="button" class="pill active" data-view="day" role="tab">Daily</button>
-                <button type="button" class="pill" data-view="week" role="tab">Weekly</button>
-                <button type="button" class="pill" data-view="month" role="tab">Monthly</button>
-                <button type="button" class="pill" data-view="all" role="tab">All time</button>
-            </div>
-            <div class="spend-heading" id="usageHeading" style="display: none;"></div>
-            <div class="table-container">
-                <table class="table">
-                    <thead id="usageTableHead"></thead>
-                    <tbody id="usageTableBody">
-                        <tr>
-                            <td colspan="3" class="empty-state">Loading usage...</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-            <nav>
-                <ul class="pagination">
-                    <li class="spend-page-info" id="usagePageInfo"></li>
-                    <li><a class="page-link" href="#" id="usageBack" style="display: none;">Back</a></li>
-                    <li><a class="page-link" href="#" id="usagePrevPage">Newer</a></li>
-                    <li><a class="page-link" href="#" id="usageNextPage">Older</a></li>
-                </ul>
-            </nav>
-            <p class="usage-note">Payments made with blind vouchers cannot be included in usage history. Only voucher purchases are recorded in transactions.</p>
-        </div>
-    </div>
-    {% endif %}
-
-    {% if logged_in %}
-    <!-- Subscription Tier Section -->
-    <div class="account-card tier-section" id="tierSection">
-        <h3>Subscription</h3>
-
-        <div class="current-tier-display">
-            <div class="current-tier-info">
-                <div class="tier-label">Current Plan</div>
-                <div class="tier-name" id="currentTierName">Pay As You Go</div>
-                <div class="tier-label" id="proTrialNote" style="display: none; margin-top: 4px;"></div>
-            </div>
-            <div class="tier-price" id="currentTierPrice">$0<span>/mo</span></div>
-        </div>
-
-        <p id="feeMoneyNote" hidden style="color: #fbbf24; font-size: 0.85rem; margin: 12px 0 0 0;"></p>
-        <h4 style="color: #fff; margin: 24px 0 4px 0; font-size: 1rem;">Change Plan</h4>
-        <p style="color: #888; font-size: 0.85rem; margin: 0 0 12px 0;">Plans are paid from your balance, or pay for one directly by card or crypto. There are no card subscriptions.</p>
-        <div class="billing-choice" role="group" aria-label="Billing period"{% if !casual.has_yearly() && !pro.has_yearly() && !dev.has_yearly() && !max.has_yearly() %} style="display: none"{% endif %}>
-            <button type="button" class="billing-option active" id="billingMonthly" onclick="setPlanBilling('monthly')">Monthly</button>
-            <button type="button" class="billing-option" id="billingAnnual" onclick="setPlanBilling('annual')">{% if pro.has_yearly() && !pro.yearly_saving().is_empty() && !casual.has_yearly() && !dev.has_yearly() && !max.has_yearly() %}Yearly: {{ pro.yearly_saving() }}{% else if casual.yearly_saving() == pro.yearly_saving() && !casual.yearly_saving().is_empty() %}Yearly: {{ casual.yearly_saving() }}{% else %}Yearly{% endif %}</button>
-        </div>
-        <div class="tier-options">
-            <div class="tier-option" data-tier="pay_as_you_go" onclick="changeTier('pay_as_you_go')">
-                <div class="tier-details">
-                    <h4>{{ pay_as_you_go.name }} - {{ pay_as_you_go.price() }}/mo</h4>
-                    <ul class="tier-points">{% for point in pay_as_you_go.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
-                    {% if !pay_as_you_go.offer.terms.is_empty() %}<p class="tier-terms">{{ pay_as_you_go.offer.terms }}</p>{% endif %}
-                </div>
-                <div class="tier-action" id="action-pay_as_you_go">Select</div>
-            </div>
-            <h5 class="tier-group-heading">For chat</h5>
-            <div class="tier-option" data-tier="casual" data-name="{{ casual.name }}" data-month="{{ casual.monthly_cents() }}" data-year="{{ casual.annual_cents() }}" onclick="changeTier('casual')">
-                <div class="tier-details">
-                    <h4>{{ casual.name }} - <span class="plan-monthly-price">{{ casual.price() }}/mo</span><span class="plan-annual-price" hidden>{% if casual.has_yearly() %}{{ casual.annual_price() }}/yr{% else %}{{ casual.price() }}/mo, monthly only{% endif %}</span></h4>
-                    <ul class="tier-points">{% for point in casual.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
-                    {% if !casual.offer.terms.is_empty() %}<p class="tier-terms">{{ casual.offer.terms }}</p>{% endif %}
-                </div>
-                <div class="tier-action" id="action-casual">Upgrade</div>
-            </div>
-            <div class="tier-option" data-tier="pro" data-name="{{ pro.name }}" data-month="{{ pro.monthly_cents() }}" data-year="{{ pro.annual_cents() }}" onclick="changeTier('pro')">
-                <div class="tier-details">
-                    <h4>{{ pro.name }} - <span class="plan-monthly-price">{{ pro.price() }}/mo</span><span class="plan-annual-price" hidden>{% if pro.has_yearly() %}{{ pro.annual_price() }}/yr{% else %}{{ pro.price() }}/mo, monthly only{% endif %}</span></h4>
-                    <ul class="tier-points">{% for point in pro.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
-                    {% if !pro.offer.terms.is_empty() %}<p class="tier-terms">{{ pro.offer.terms }}</p>{% endif %}
-                </div>
-                <div class="tier-action" id="action-pro">Upgrade</div>
-            </div>
-            <h5 class="tier-group-heading">For agents and coding tools</h5>
-            <div class="tier-option" data-tier="dev" data-name="{{ dev.name }}" data-month="{{ dev.monthly_cents() }}" data-year="{{ dev.annual_cents() }}" onclick="changeTier('dev')">
-                <div class="tier-details">
-                    <h4>{{ dev.name }} - <span class="plan-monthly-price">{{ dev.price() }}/mo</span><span class="plan-annual-price" hidden>{% if dev.has_yearly() %}{{ dev.annual_price() }}/yr{% else %}{{ dev.price() }}/mo, monthly only{% endif %}</span></h4>
-                    <ul class="tier-points">{% for point in dev.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
-                    {% if !dev.offer.terms.is_empty() %}<p class="tier-terms">{{ dev.offer.terms }}</p>{% endif %}
-                </div>
-                <div class="tier-action" id="action-dev">Upgrade</div>
-            </div>
-            <div class="tier-option" data-tier="max" data-name="{{ max.name }}" data-month="{{ max.monthly_cents() }}" data-year="{{ max.annual_cents() }}" onclick="changeTier('max')">
-                <div class="tier-details">
-                    <h4>{{ max.name }} - <span class="plan-monthly-price">{{ max.price() }}/mo</span><span class="plan-annual-price" hidden>{% if max.has_yearly() %}{{ max.annual_price() }}/yr{% else %}{{ max.price() }}/mo, monthly only{% endif %}</span></h4>
-                    <ul class="tier-points">{% for point in max.card_points() %}<li>{{ point }}</li>{% endfor %}</ul>
-                    {% if !max.offer.terms.is_empty() %}<p class="tier-terms">{{ max.offer.terms }}</p>{% endif %}
-                </div>
-                <div class="tier-action" id="action-max">Upgrade</div>
-            </div>
-        </div>
-
-        <p id="planStatus" role="status"></p>
-        <!-- Paying for a plan: opened by Upgrade, holds the payment panel while it's open -->
-        <div id="planPayment" hidden>
-            <h4 id="planPayTitle"></h4>
-            <div class="crypto-currency-pills" id="voucherPlanTerm" role="radiogroup" aria-label="How long">
-                <button type="button" class="pill active" data-billing="monthly" role="radio" aria-checked="true">1 month</button>
-                <button type="button" class="pill" data-billing="annual" role="radio" aria-checked="false">12 months: 2 free</button>
-            </div>
-            <div id="voucherPlanSummary" class="voucher-explainer"></div>
-            <div id="planPaySlot"></div>
-            <button type="button" id="planPayCancel" class="pay-other">Cancel</button>
-        </div>
-        <div id="planPaymentList" style="margin-top: 16px;"></div>
-
-    </div>
-    {% endif %}
-
-    {% if logged_in %}
-    <div class="account-card">
-        <div class="token-management">
-            <div class="token-management-header">
-                <h4>API Keys</h4>
-                <button type="button" id="generateTokenBtn" class="btn btn-secondary">Show API Key</button>
-            </div>
-            <div id="tokenListContainer">
-                <div class="empty-state">Loading keys...</div>
-            </div>
-            <form id="newApiKeyForm" class="new-api-key">
-                <input type="text" id="newApiKeyName" maxlength="60" placeholder="Name, such as Claude Code" aria-label="Name of the new API key" autocomplete="off">
-                <button type="submit" id="newApiKeyBtn" class="btn btn-secondary">New API Key</button>
-            </form>
-            <label class="scrub-toggle scrub-all"><input type="checkbox" id="scrubAllKeys"> <span>Scrub secrets on all keys: API keys, tokens, private keys and passwords in your prompts are replaced with placeholders before they reach the model. Off by default. <a href="/tutorials/secret_scrubbing">How it works</a></span></label>
-            <p class="api-private-note">Requests with this key are tied to your account. To make API and agent requests unlinkable, like the chat, run the private-sessions proxy and point your tools at it. <a href="/tutorials/private_sessions">Set it up</a></p>
-        </div>
-    </div>
-    {% endif %}
-
-    {% if logged_in %}
-    <!-- Stealth URLs = Pro mirror addresses (src/web/mirrors.rs): filled from /api/mirrors on paid Pro; other accounts see what they are and the plan that has them -->
-    <div class="account-card" id="mirrorsCard" hidden>
-        <h3>Stealth URLs</h3>
-        <p class="mirrors-note" id="mirrorsNote">If obscurify.ai is blocked where you are, open one of these and sign in with your account code. They aren't listed anywhere, so keep them to yourself. <a href="/blog/stealth-urls">How they work</a></p>
-        <ul id="mirrorsList" class="mirrors-list"></ul>
-        <p class="mirrors-note" id="mirrorsLocked" hidden>Private addresses that reach Obscurify.ai on networks that block obscurify.ai. They come with a paid Pro, Dev or Max plan; Pro trials don't include them. <a href="#tierSection">See plans</a> · <a href="/blog/stealth-urls">How they work</a></p>
-    </div>
-    <script>
-    (function () {
-        fetch('/api/mirrors', { credentials: 'same-origin' })
-            .then(function (r) {
-                if (r.status === 403) {
-                    document.getElementById('mirrorsNote').hidden = true;
-                    document.getElementById('mirrorsLocked').hidden = false;
-                    document.getElementById('mirrorsCard').hidden = false;
-                    return null;
-                }
-                return r.ok ? r.json() : null;
-            })
-            .then(function (d) {
-                if (!d || !Array.isArray(d.mirrors) || !d.mirrors.length) return;
-                var list = document.getElementById('mirrorsList');
-                d.mirrors.forEach(function (m) {
-                    if (!/^https:\/\/[a-z0-9.-]+$/i.test(m)) return;
-                    var li = document.createElement('li');
-                    var a = document.createElement('a');
-                    a.href = m; a.textContent = m.replace('https://', ''); a.rel = 'noreferrer';
-                    var b = document.createElement('button');
-                    b.type = 'button'; b.className = 'btn btn-secondary mirrors-copy'; b.textContent = 'Copy';
-                    b.addEventListener('click', function () {
-                        (navigator.clipboard ? navigator.clipboard.writeText(m) : Promise.reject())
-                            .then(function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); })
-                            .catch(function () {});
-                    });
-                    li.appendChild(a); li.appendChild(b); list.appendChild(li);
-                });
-                if (list.children.length) document.getElementById('mirrorsCard').hidden = false;
-            })
-            .catch(function () {});
-    })();
-    </script>
-    {% endif %}
-
-    {% if logged_in %}
-    <div class="account-card transactions-section">
-        <h3>Transaction History</h3>
-        <div class="spend-tabs" role="tablist" id="spendTabs">
-            <button type="button" class="pill active" data-view="day" role="tab">Daily</button>
-            <button type="button" class="pill" data-view="week" role="tab">Weekly</button>
-            <button type="button" class="pill" data-view="month" role="tab">Monthly</button>
-            <button type="button" class="pill" data-view="all" role="tab">All time</button>
-        </div>
-        <div class="spend-heading" id="spendHeading" style="display: none;"></div>
-        <div class="table-container">
-            <table class="table">
-                <thead id="transactionsTableHead"></thead>
-                <tbody id="transactionsTableBody">
-                    <tr>
-                        <td colspan="3" class="empty-state">Loading transactions...</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-        <nav>
-            <ul class="pagination">
-                <li class="spend-page-info" id="spendPageInfo"></li>
-                <li><a class="page-link" href="#" id="spendBack" style="display: none;">Back</a></li>
-                <li><a class="page-link" href="#" id="prevPage">Newer</a></li>
-                <li><a class="page-link" href="#" id="nextPage">Older</a></li>
-            </ul>
-        </nav>
-    </div>
-    {% endif %}
-
-    {% if logged_in %}
-    <div class="account-card delete-account-section" id="deleteAccountSection">
-        <h3>Delete Account</h3>
-        <p>Deletes your account number, API key, sign-ins and plan for good. Your remaining balance is lost, not refunded. Anonymous payment and usage records are kept for tax and legal reasons. <a href="/delete-account" style="color: var(--accent-color);">What's deleted and what's kept</a></p>
-        <div class="action-buttons">
-            <button type="button" id="deleteAccountBtn" class="btn btn-delete-account">Delete Account</button>
-        </div>
     </div>
     {% endif %}
 </div>
@@ -1829,13 +1560,13 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/qrcode.min.js"></script>
-<script src="/static/js/private-sessions.js?v=30"></script>
-<script src="/static/js/chat/chat-store.js?v=4"></script>
+<script src="/static/js/qrcode.min.js?v=1"></script>
+<script src="/static/js/private-sessions.js?v=35"></script>
+<script src="/static/js/chat/chat-store.js?v=5"></script>
 <script src="/static/js/code-upgrade.js?v=5"></script>
-<script src="/static/js/chat/chat-sync.js?v=10"></script>
-<script src="/static/js/blind-voucher.js"></script>
-<script src="/static/js/account-vouchers.js?v=17"></script>
+<script src="/static/js/chat/chat-sync.js?v=11"></script>
+<script src="/static/js/blind-voucher.js?v=1"></script>
+<script src="/static/js/account-vouchers.js?v=23"></script>
 <script>
 var currentTier = 'pay_as_you_go';
 var isLoggedIn = {% if logged_in %}true{% else %}false{% endif %};
@@ -1883,6 +1614,7 @@ var tierConfig = {
             'Web chat and API access',
             '{{ pay_as_you_go.limit() }}',{% if !pay_as_you_go.unlock_line().is_empty() %}
             '{{ pay_as_you_go.unlock_line() }}',{% endif %}
+            'Anonymous account',
             'No monthly fee'
         ],
         note: 'No charges. Pay per token used.'
@@ -1915,8 +1647,7 @@ var tierConfig = {
             '{{ pro.models_title() }}',
             '{{ pro.credit() }} of usage included each month',
             {% for f in pro.more_features() %}'{{ f }}',
-            {% endfor %}'{{ pro.limit() }}',
-            {% if pro.plain || pro.all_models %}'Priority support'{% endif %}
+            {% endfor %}'{{ pro.limit() }}'
         ],
         note: 'Charged from your account balance. Cancel anytime.'
     },
@@ -1933,7 +1664,7 @@ var tierConfig = {
             '{{ dev.credit() }} of usage included each month',
             {% for f in dev.more_features() %}'{{ f }}',
             {% endfor %}'{{ dev.limit() }}',
-            'Priority routing'
+            'High queue priority'
         ],
         note: 'Charged from your account balance. Cancel anytime.'
     },
@@ -2025,11 +1756,11 @@ function planChangeBody(tier, preview) {
     return JSON.stringify(body);
 }
 
-// Pay for the plan itself by crypto or card, leaving the balance alone.
+// Pay for the plan itself by card or crypto, leaving the balance alone.
 function payPlanDirectly() {
     var plan = pendingTierChange;
     closeSubscriptionModal();
-    if (window.ObscurifyCheckout) window.ObscurifyCheckout.choosePlan(plan, yearlyFor(plan) ? 'annual' : 'monthly', 'XMR');
+    if (window.ObscurifyCheckout) window.ObscurifyCheckout.choosePlan(plan, yearlyFor(plan) ? 'annual' : null, 'card');
 }
 
 function showSubscriptionModal(tier, isUpgrade) {
@@ -2086,11 +1817,14 @@ function showSubscriptionModal(tier, isUpgrade) {
         var charged = Number(result.data.charged || 0);
         var refunded = Number(result.data.refunded || 0);
         var note = [];
+        if (result.data.switches_at) {
+            note.push('You keep your current plan until ' + new Date(result.data.switches_at).toLocaleDateString() + ', then it changes. Nothing is charged or refunded.');
+        }
         if (result.data.plan_paid_until) {
             note.push('Paid through ' + new Date(result.data.plan_paid_until).toLocaleDateString() + ', with the usage included each month. After that it renews monthly while your balance covers it.');
         }
-        if (Number(result.data.credited || 0) > 0) note.push('The $' + Number(result.data.credited).toFixed(2) + ' you paid this month comes off the price.');
-        if (refunded > 0) note.push('$' + refunded.toFixed(2) + ' of your yearly plan goes back to your balance.');
+        if (Number(result.data.credited || 0) > 0) note.push('$' + Number(result.data.credited).toFixed(2) + ' of what you paid this month comes off the price.');
+        if (refunded > 0) note.push('$' + refunded.toFixed(2) + ' unused goes back to your balance.');
         if (note.length) document.getElementById('modalNote').textContent = note.join(' ');
         confirmBtn.textContent = charged > 0 ? 'Pay $' + charged.toFixed(2) + ' from Balance' : 'Switch Plan';
     })
@@ -2283,6 +2017,7 @@ function showNewAccountNumber(number, reason) {
     document.getElementById('switchWordsConfirm').style.display = 'none';
     document.getElementById('newAccountNumberButtons').style.display = 'flex';
     document.getElementById('newAccountNumberNotice').style.display = 'block';
+    document.getElementById('newAccountNumberNotice').scrollIntoView({ block: 'center' });
 }
 
 // What this browser signed in with (private-sessions.js): a code, or a 16-digit number.
@@ -2427,7 +2162,7 @@ document.getElementById('switchWordsGoBtn').addEventListener('click', function (
             toggle.disabled = true;
             toggle.checked = false;
             document.getElementById('syncUpgradeCallout').style.display = 'none';
-            note.textContent = 'Encrypted sync comes with {{ pro.name }}. Until then chats stay on this device.';
+            note.textContent = 'Encrypted sync comes with {{ casual.name }}. Until then chats stay on this device.';
             return true;
         }
         if (ChatSync.available()) return false;
@@ -2553,6 +2288,13 @@ function getAuthHeaders() {
     }
 }
 
+// Pick the plan held again: a move down waiting for the renewal is forgotten.
+function keepPlan() {
+    authFetch('/change_tier', { method: 'POST', headers: getAuthHeaders(), body: planChangeBody(currentTier, false) })
+    .then(function () { fetchAccountTier(); })
+    .catch(function () {});
+}
+
 function changeTier(newTier) {
     if (!isLoggedIn) {
         var token = document.getElementById('token').value;
@@ -2580,20 +2322,175 @@ function getTierRank(tier) {
 // (all=true) but that isn't yet: it stays part of the balance shown and comes
 // off the newest usage. { spent, prepaid_millicents }, or null. From what the
 // device keeps: no request names a session.
+// An account whose API keys are in use gets this browser's private-wallet money back on its
+// balance first, when that is under $1 (PrivateSessions.giveBackIfNeeded).
 var privateSpending = (window.PrivateSessions && PrivateSessions.spending)
-    ? PrivateSessions.spending().catch(function () { return null; })
+    ? (PrivateSessions.giveBackIfNeeded ? PrivateSessions.giveBackIfNeeded().catch(function () { return false; }) : Promise.resolve(false))
+        .then(function () { return PrivateSessions.spending(); })
+        .catch(function () { return null; })
     : Promise.resolve(null);
+
+var lastAccountBalance = null;
+var lastAccountTier = null;
+var autoRefillState = { loaded: false, active: false, amount_usd: 0 };
+
+function formatShortDate(iso) {
+    if (!iso) return '';
+    return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function formatFeeDollars(amount) {
+    var n = Number(amount || 0);
+    return Math.abs(n - Math.round(n)) < 0.005 ? '$' + Math.round(n) : '$' + n.toFixed(2);
+}
+
+function syncPlanAutoRefillPill(data) {
+    var container = document.getElementById('autoRefillAmounts');
+    if (!container) return;
+    container.querySelectorAll('[data-plan-pill="1"]').forEach(function (el) { el.remove(); });
+    if (!data || data.tier === 'pay_as_you_go') return;
+    var fee = Number(data.monthly_fee || 0);
+    if (!(fee >= 5 && fee <= 500)) return;
+    var cents = Math.round(fee * 100);
+    var exists = Array.prototype.some.call(container.querySelectorAll('.pill'), function (p) {
+        return Number(p.dataset.cents) === cents;
+    });
+    if (exists) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pill';
+    btn.dataset.cents = String(cents);
+    btn.dataset.planPill = '1';
+    btn.textContent = formatFeeDollars(fee) + '/month (' + (data.plan_name || 'plan') + ')';
+    btn.addEventListener('click', function () {
+        document.querySelectorAll('#autoRefillAmounts .pill').forEach(function (p) { p.classList.remove('selected'); });
+        btn.classList.add('selected');
+        document.getElementById('autoRefillAmountInput').value = String(Math.round(fee * 100) / 100);
+    });
+    container.appendChild(btn);
+}
+
+function renderRenewalSummary() {
+    var box = document.getElementById('renewalSummary');
+    if (!box) return;
+    var data = lastAccountTier;
+    if (!data || data.tier === 'pay_as_you_go' || data.switches_at || !(Number(data.monthly_fee) > 0)) {
+        box.hidden = true;
+        return;
+    }
+    var fee = Number(data.monthly_fee || 0);
+    var feeFunds = Number(data.fee_funds || 0);
+    var shortfall = Math.max(0, Math.ceil((fee - feeFunds) * 100) / 100);
+    var renewIso = data.plan_paid_until || data.next_charge_date;
+    var renewDate = formatShortDate(renewIso);
+    var feeText = formatFeeDollars(fee);
+    var isPrepaid = data.billing === 'quarterly' || data.billing === 'annual';
+
+    var lineEl = document.getElementById('renewalLine');
+    if (isPrepaid && renewDate) {
+        lineEl.textContent = 'Paid through ' + renewDate + ', then renews at ' + feeText + '/month from your balance.';
+    } else if (renewDate) {
+        lineEl.textContent = 'Renews ' + renewDate + ' at ' + feeText + '/month from your balance.';
+    } else {
+        lineEl.textContent = 'Renews monthly at ' + feeText + '/month from your balance.';
+    }
+
+    var detailEl = document.getElementById('renewalDetail');
+    var actionsEl = document.getElementById('renewalActions');
+    var addBtn = document.getElementById('renewalAddFundsBtn');
+    var refillBtn = document.getElementById('renewalAutoRefillBtn');
+    var manageBtn = document.getElementById('renewalManageRefillBtn');
+    var disclosureEl = document.getElementById('renewalDisclosure');
+    var statusEl = document.getElementById('renewalActionStatus');
+    statusEl.hidden = true;
+    statusEl.textContent = '';
+
+    var refillActive = autoRefillState.loaded && autoRefillState.active;
+    var refillAmount = Number(autoRefillState.amount_usd || 0);
+    var refillCovers = refillActive && (feeFunds + refillAmount >= fee - 0.005);
+    var balanceCovers = feeFunds >= fee - 0.005;
+    var canAutoRefill = !refillActive && fee >= 5 && fee <= 500;
+
+    box.classList.remove('short', 'covered');
+    if (refillCovers) {
+        box.classList.add('covered');
+        detailEl.textContent = 'Card auto-refill (' + formatFeeDollars(refillAmount) + '/month) is on to cover renewals. Eligible balance: ' + formatDollars(feeFunds) + '.';
+        addBtn.hidden = true;
+        refillBtn.hidden = true;
+        manageBtn.hidden = false;
+        actionsEl.hidden = false;
+        disclosureEl.hidden = true;
+    } else if (balanceCovers) {
+        box.classList.add('covered');
+        detailEl.textContent = 'Eligible balance: ' + formatDollars(feeFunds) + ' — covers your next renewal.';
+        addBtn.hidden = true;
+        manageBtn.hidden = !refillActive;
+        refillBtn.hidden = !canAutoRefill;
+        if (canAutoRefill) {
+            refillBtn.textContent = 'Renew automatically by card (' + feeText + '/mo)';
+            refillBtn.dataset.amount = String(fee);
+        }
+        actionsEl.hidden = !canAutoRefill && !refillActive;
+        if (canAutoRefill) {
+            disclosureEl.textContent = data.auto_refill_start_at
+                ? '$0 today — charges ' + feeText + ' on ' + formatShortDate(data.auto_refill_start_at) + ' (2 days before renewal) and monthly after. Cancel anytime.'
+                : 'Charges ' + feeText + ' today (added to your balance immediately) and monthly after. Cancel anytime.';
+            disclosureEl.hidden = false;
+        } else {
+            disclosureEl.hidden = true;
+        }
+    } else {
+        box.classList.add('short');
+        var msg = 'Eligible balance: ' + formatDollars(feeFunds) + '. Add ' + formatDollars(shortfall) +
+            (renewDate ? ' before ' + renewDate : ' before renewal') + ' or your account switches to Pay As You Go.';
+        if (lastAccountBalance !== null && feeFunds + 0.005 < lastAccountBalance) {
+            msg += ' Only funds added directly by card or crypto can pay the plan fee; the rest of your balance pays for usage.';
+        }
+        if (refillActive) {
+            msg += ' Card auto-refill adds ' + formatFeeDollars(refillAmount) + '/month.';
+        }
+        detailEl.textContent = msg;
+        addBtn.textContent = 'Add ' + formatDollars(shortfall);
+        addBtn.dataset.amount = String(shortfall);
+        addBtn.hidden = false;
+        refillBtn.hidden = !canAutoRefill;
+        if (canAutoRefill) {
+            refillBtn.textContent = 'Renew automatically by card (' + feeText + '/mo)';
+            refillBtn.dataset.amount = String(fee);
+        }
+        manageBtn.hidden = !refillActive;
+        actionsEl.hidden = false;
+        if (canAutoRefill) {
+            disclosureEl.textContent = data.auto_refill_start_at
+                ? '$0 today — charges ' + feeText + ' on ' + formatShortDate(data.auto_refill_start_at) + ' (2 days before renewal) and monthly after. Cancel anytime.'
+                : 'Charges ' + feeText + ' today (added to your balance immediately) and monthly after. Cancel anytime.';
+            disclosureEl.hidden = false;
+        } else {
+            disclosureEl.hidden = true;
+        }
+    }
+    box.hidden = false;
+}
 
 // Global functions that need to be accessible from confirmTierChange
 function fetchAccountBalance() {
-    Promise.all([authFetch('/get_user_balance', {
-        method: 'GET',
-        headers: getAuthHeaders()
-    }).then(response => response.json()), privateSpending])
+    // After this browser's wallet had its chance to give money back (privateSpending).
+    privateSpending.then(function (mine) {
+        return authFetch('/get_user_balance', {
+            method: 'GET',
+            headers: getAuthHeaders()
+        }).then(response => response.json()).then(data => [data, mine]);
+    })
     .then(([data, mine]) => {
         if (data.balance !== undefined) {
             var held = mine ? (mine.prepaid_millicents || 0) / 100000 : 0;
-            document.getElementById('accountBalanceResult').textContent = '$' + (parseFloat(data.balance) + held).toFixed(2);
+            var onAccount = parseFloat(data.balance);
+            lastAccountBalance = onAccount;
+            document.getElementById('accountBalanceResult').textContent = '$' + (onAccount + held).toFixed(2);
+            document.getElementById('balanceOnAccount').textContent = '$' + onAccount.toFixed(2);
+            document.getElementById('balanceInWallet').textContent = '$' + held.toFixed(2);
+            document.getElementById('balanceSplit').hidden = !(held >= 0.005);
+            renderRenewalSummary();
         } else if (data.error) {
             document.getElementById('accountBalanceResult').textContent = 'Error';
             alert('Error: ' + data.error);
@@ -2654,16 +2551,25 @@ function fetchAccountTier() {
             proTrialNote.style.display = 'none';
         }
         document.getElementById('currentTierPrice').innerHTML = tierPrices[data.tier] + '<span>/mo</span>';
+        // A cheaper plan chosen this month takes over when the month paid for ends.
+        var switchNote = document.getElementById('switchNote');
+        switchNote.hidden = !data.switches_at;
+        if (data.switches_at) {
+            document.getElementById('switchNoteText').textContent = 'Changes to ' + (data.switches_to_name || tierNames[data.switches_to] || data.switches_to) + ' on ' + new Date(data.switches_at).toLocaleDateString() + '.';
+            document.getElementById('keepPlanBtn').textContent = 'Keep ' + (tierNames[data.tier] || data.tier);
+        }
 
-        onAnnualPlan = data.billing === 'annual';
+        onAnnualPlan = data.billing === 'annual' || data.billing === 'quarterly';
         planPaidUntil = data.plan_paid_until;
-        if (onAnnualPlan) {
+        if (data.billing === 'quarterly') {
+            document.getElementById('currentTierPrice').textContent = 'Paid through ' + new Date(planPaidUntil).toLocaleDateString() + ', then $' + data.monthly_fee + '/mo';
+        } else if (onAnnualPlan) {
             document.getElementById('currentTierPrice').innerHTML = (tierConfig[data.tier] ? tierConfig[data.tier].annualPrice : '') + '<span>/yr, through ' + new Date(planPaidUntil).toLocaleDateString() + '</span>';
         }
         // Open on what the account is paying, then leave the choice to the reader.
         if (!planBillingShown) {
             planBillingShown = true;
-            if (onAnnualPlan) planBilling = data.billing;
+            if (data.billing === 'annual') planBilling = data.billing;
         }
         setPlanBilling(planBilling);
 
@@ -2703,14 +2609,9 @@ function fetchAccountTier() {
                 document.getElementById(w[1]).textContent = text;
             });
         }
-        // A plan paid only from money added by card or crypto: say so before a renewal that
-        // the balance looks able to cover, and isn't.
-        var feeNote = document.getElementById('feeMoneyNote');
-        feeNote.hidden = !(data.fee_funds < data.monthly_fee && data.tier !== 'pay_as_you_go' && data.balance_bonus > 0);
-        if (!feeNote.hidden) {
-            feeNote.textContent = data.plan_name + ' renews from money added by card or crypto; redeemed vouchers and free credit pay for usage, not the plan. Add ' +
-                formatDollars(Math.max(0, data.monthly_fee - data.fee_funds)) + ' before it renews to keep it.';
-        }
+        lastAccountTier = data;
+        syncPlanAutoRefillPill(data);
+        renderRenewalSummary();
     })
     .catch(error => {
         if (isSessionExpiredError(error)) {
@@ -2811,7 +2712,8 @@ function setKeyLimit(key) {
     });
 }
 
-// The Default key (Show API Key), named keys (New API Key) and old stored keys.
+// The Default key, named keys (New API Key) and old stored keys. Keys are never shown
+// after they're made: each can only be revoked.
 function renderUserTokens(keys, scrubAll, held, keyLimits) {
     var tokenListContainer = document.getElementById('tokenListContainer');
     if (!tokenListContainer) {
@@ -2881,20 +2783,16 @@ function renderUserTokens(keys, scrubAll, held, keyLimits) {
             }
         }
 
-        var button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'btn btn-secondary token-delete-btn';
-        button.textContent = key.kind === 'default' ? 'Replace' : 'Revoke';
-        button.addEventListener('click', function() {
-            if (key.kind === 'default') {
-                rotateApiKey();
-            } else {
-                revokeApiKey(key);
-            }
-        });
-
         row.appendChild(info);
-        row.appendChild(button);
+        // The Default key is the one the account's own requests use; it has no button.
+        if (key.kind !== 'default') {
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-secondary token-delete-btn';
+            button.textContent = 'Revoke';
+            button.addEventListener('click', function() { revokeApiKey(key); });
+            row.appendChild(button);
+        }
         list.appendChild(row);
     });
 
@@ -2944,51 +2842,6 @@ function revokeApiKey(key) {
             alert('Error: ' + data.error);
             return;
         }
-        fetchUserTokens();
-    })
-    .catch(error => {
-        if (isSessionExpiredError(error)) return;
-        alert('Error: ' + error.message);
-    });
-}
-
-function generateTokenForUser() {
-    authFetch('/tokens', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({})
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.error) {
-            alert('Error: ' + data.error);
-            return;
-        }
-        if (data.token) {
-            showTokenModal(data.token);
-            fetchUserTokens();
-        }
-    })
-    .catch(error => {
-        if (isSessionExpiredError(error)) {
-            return;
-        }
-        alert('Error: ' + error.message);
-    });
-}
-
-function rotateApiKey() {
-    if (!confirm('Replace your Default key? It stops working everywhere right away. Named keys keep working.')) {
-        return;
-    }
-    authFetch('/tokens/rotate', { method: 'POST', headers: getAuthHeaders() })
-    .then(response => response.json())
-    .then(data => {
-        if (data.error) {
-            alert('Error: ' + data.error);
-            return;
-        }
-        showTokenModal(data.token);
         fetchUserTokens();
     })
     .catch(error => {
@@ -3069,9 +2922,6 @@ document.addEventListener('DOMContentLoaded', function () {
     {% if logged_in %}
     var newKeyForm = document.getElementById('newApiKeyForm');
     if (newKeyForm) newKeyForm.addEventListener('submit', createApiKey);
-    document.getElementById('generateTokenBtn').addEventListener('click', function () {
-        generateTokenForUser();
-    });
 
 
     // Auto-fetch data when logged in
@@ -3090,21 +2940,73 @@ document.addEventListener('DOMContentLoaded', function () {
         var line = document.getElementById('autoRefillStatus');
         if (!line) return;
         if (back === 'cancelled') line.textContent = 'Card auto-refill was not set up.';
-        if (back === 'on') { line.textContent = 'Card entered. Auto-refill turns on when Stripe confirms the first payment (usually seconds).'; window.history.replaceState({}, '', '/account'); }
+        if (back === 'on') { line.textContent = 'Card saved. Auto-refill turns on as soon as Stripe confirms (usually seconds).'; window.history.replaceState({}, '', '/account'); }
     })();
 
-    // Card auto-refill: on, off, or offered.
-    authFetch('/auto_refill_status', { method: 'GET', headers: getAuthHeaders() })
-    .then(function(response) { return response.json(); })
-    .then(function(data) {
-        if (data.active) {
-            document.getElementById('autoRefillAmount').textContent = '$' + Number(data.amount_usd || 0).toFixed(2) + '/month';
-            document.getElementById('autoRefillNotice').style.display = 'block';
-            return;
+    function fetchAutoRefillStatus() {
+        return authFetch('/auto_refill_status', { method: 'GET', headers: getAuthHeaders() })
+        .then(function(response) { return response.json(); })
+        .then(function(data) {
+            autoRefillState = { loaded: true, active: !!data.active, amount_usd: Number(data.amount_usd || 0) };
+            if (data.active) {
+                document.getElementById('autoRefillAmount').textContent = '$' + Number(data.amount_usd || 0).toFixed(2) + '/month';
+                document.getElementById('autoRefillNotice').style.display = 'block';
+                document.getElementById('autoRefillOffer').style.display = 'none';
+            } else {
+                document.getElementById('autoRefillNotice').style.display = 'none';
+                document.getElementById('autoRefillOffer').style.display = 'block';
+            }
+            renderRenewalSummary();
+        })
+        .catch(function() {});
+    }
+    fetchAutoRefillStatus();
+
+    var renewalAddBtn = document.getElementById('renewalAddFundsBtn');
+    if (renewalAddBtn) renewalAddBtn.addEventListener('click', function() {
+        var amount = Number(renewalAddBtn.dataset.amount || 0);
+        if (window.ObscurifyCheckout && window.ObscurifyCheckout.prefillTopUp) {
+            window.ObscurifyCheckout.prefillTopUp(amount);
+        } else {
+            var input = document.getElementById('voucherAmountInput');
+            if (input && amount > 0) input.value = amount.toFixed(2);
+            var sec = document.getElementById('voucherSection');
+            if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
-        document.getElementById('autoRefillOffer').style.display = 'block';
-    })
-    .catch(function() {});
+    });
+    var renewalRefillBtn = document.getElementById('renewalAutoRefillBtn');
+    if (renewalRefillBtn) renewalRefillBtn.addEventListener('click', function() {
+        var dollars = Number(renewalRefillBtn.dataset.amount || 0);
+        var status = document.getElementById('renewalActionStatus');
+        if (!(dollars >= 5 && dollars <= 500)) return;
+        renewalRefillBtn.disabled = true;
+        status.style.color = '#ccc';
+        status.textContent = 'Opening secure card entry…';
+        status.hidden = false;
+        authFetch('/auto_refill/start', {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ amount_usd: dollars, start_before_renewal: true })
+        })
+        .then(function(response) { return response.json().then(function(d) { return { ok: response.ok, d: d }; }); })
+        .then(function(res) {
+            if (res.ok && res.d.url) { window.location.href = res.d.url; return; }
+            status.style.color = '#f87171';
+            status.textContent = res.d.error || 'Card payments are unavailable right now.';
+            renewalRefillBtn.disabled = false;
+        })
+        .catch(function() {
+            status.style.color = '#f87171';
+            status.textContent = 'Could not reach the payment service. Try again.';
+            renewalRefillBtn.disabled = false;
+        });
+    });
+    var renewalManageBtn = document.getElementById('renewalManageRefillBtn');
+    if (renewalManageBtn) renewalManageBtn.addEventListener('click', function() {
+        var notice = document.getElementById('autoRefillNotice');
+        if (notice) notice.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+
     document.querySelectorAll('#autoRefillAmounts .pill').forEach(function(pill) {
         pill.addEventListener('click', function() {
             document.querySelectorAll('#autoRefillAmounts .pill').forEach(function(p) { p.classList.remove('selected'); });
@@ -3143,7 +3045,12 @@ document.addEventListener('DOMContentLoaded', function () {
         authFetch('/disable_auto_refill', { method: 'POST', headers: getAuthHeaders() })
         .then(function(response) { return response.json(); })
         .then(function(data) {
-            if (data.success) document.getElementById('autoRefillNotice').style.display = 'none';
+            if (data.success) {
+                autoRefillState = { loaded: true, active: false, amount_usd: 0 };
+                document.getElementById('autoRefillNotice').style.display = 'none';
+                document.getElementById('autoRefillOffer').style.display = 'block';
+                renderRenewalSummary();
+            }
         })
         .catch(function() {});
     });
@@ -3266,7 +3173,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 var data = all[0];
                 if (state.view !== view || state.period) return;
                 var periods = (data.periods || []).slice();
-                if (!off) takeOff(periods, held, function (p) { return parseFloat(p.wallet) || 0; }, function (p, cut) { p.cut = cut; });
+                // Wallet money that came back onto the balance wasn't spent either.
+                if (!off) takeOff(periods, held + (parseFloat(data.wallet_returned) || 0), function (p) { return parseFloat(p.wallet) || 0; }, function (p, cut) { p.cut = cut; });
                 if (periods.length === 0) {
                     message(state.offset ? 'No older activity' : 'No transactions yet', 2);
                     setPager(state.offset > 0, false);
@@ -3326,7 +3234,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 var serverRows = (data.transactions || []).length;
                 var rows = (data.transactions || []).map(function (t) { return Object.assign({}, t); });
                 if (!offset) {
-                    takeOff(rows, period ? (period.cut || 0) : held,
+                    takeOff(rows, period ? (period.cut || 0) : held + (parseFloat(data.wallet_returned) || 0),
                         function (t) { return /^(voucher_withdrawal|free_to_wallet|plan_to_wallet)$/.test(t.transaction_type) ? -parseFloat(t.amount) : 0; },
                         function (t, cut) { t.amount = String(parseFloat(t.amount) + cut); t.unused = parseFloat(t.amount) > -0.000005; });
                     rows = rows.filter(function (t) { return !t.unused; });

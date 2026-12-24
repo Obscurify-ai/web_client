@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 
-{% block title %}{{ total }} AI Models: Claude, GPT, Gemini, DeepSeek, Uncensored | Obscurify.ai{% endblock %}
-{% block description %}Compare {{ total }} AI models from {{ makers }} makers on one private account: Claude, GPT, Gemini, DeepSeek, Llama, uncensored and roleplay models. Prices, context and what each is good at.{% endblock %}
+{% block title %}{{ total }} AI Models &amp; Prices: Claude, GPT, Uncensored | Obscurify.ai{% endblock %}
+{% block description %}Live prices, context &amp; ZDR status for {{ total }} AI models across {{ provider_count }} hosting providers. Run Claude, GPT, Gemini, DeepSeek &amp; uncensored models with a 20-char code.{% endblock %}
 {% block og_title %}{{ total }} AI models on Obscurify.ai{% endblock %}
 {% block og_description %}Claude, GPT, Gemini, DeepSeek, uncensored and roleplay models on one private account, with prices, context and what each is good at.{% endblock %}
 {% block og_url %}https://obscurify.ai/models{% endblock %}
 {% block canonical %}<link rel="canonical" href="https://obscurify.ai/models">{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="/static/styles/guides.css?v=3">
-<link rel="stylesheet" href="/static/styles/models.css?v=3">
+<link rel="stylesheet" href="/static/styles/guides.css?v=6">
+<link rel="stylesheet" href="/static/styles/models.css?v=7">
 {% endblock %}
 
 {% block structured_data %}{{ structured_data|safe }}{% endblock %}
@@ -19,72 +19,85 @@
     <header class="models-head">
         <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Obscurify.ai</a><span>/</span>Models</nav>
         <h1>AI models</h1>
-        <p class="models-lede">{{ total }} models from {{ makers }} makers, from Claude, GPT and Gemini to uncensored, roleplay and security fine-tunes. One account covers all of them, and it's only a random 20-character code. Use any model in the chat or through the API.</p>
     </header>
 
     <section class="models-plans" aria-labelledby="models-plans-title">
-        <h2 id="models-plans-title">What you pay on each plan</h2>
+        <details class="models-plan-details">
+        <summary id="models-plans-title">Plan access and pricing</summary>
+        <div class="models-plan-copy">
         <ul>
-            <li><strong>Every model costs the price on its card</strong>, on every plan, charged per message. Only the models marked <span class="models-plans-tag tag-free">Free</span> cost nothing.</li>
-            <li><strong>[[plan:casual:name]] ({{ casual.price() }}/mo) through Max ($599/mo) include monthly usage credits.</strong> Credits are spent first at each model's listed price, then messages come out of your balance.</li>
+            <li><strong>Model cards show estimated prices.</strong> Each API response includes the price for that request in <code>usage.cost</code>. Only the models marked <span class="models-plans-tag tag-free">Free</span> cost nothing.</li>
+            <li><strong>[[plan:casual:name]] ({{ casual.price() }}/mo) through [[plan:max:name]] ([[plan:max:price]]/mo) include monthly usage credits.</strong> We apply available credits to each charge first, then deduct the rest from your balance.</li>
             <li><strong>Plan &amp; model access:</strong> <span class="models-plans-tag tag-frontier">Frontier</span> models work on [[needs:frontier]]; <span class="models-plans-tag tag-uncensored">Uncensored</span> models work on [[needs:uncensored]]. Standard models work on any account.</li>
         </ul>
         <a class="models-plans-link" href="/pricing">Compare plans</a>
+        </div>
+        </details>
     </section>
 
     <div class="models-tools" id="models-tools">
         <label class="models-search">
             <span class="visually-hidden">Search models</span>
-            <input type="search" id="models-search" placeholder="Search {{ total }} models" autocomplete="off" spellcheck="false">
+            <input type="search" id="models-search" placeholder="Search by model, ID or provider" autocomplete="off" spellcheck="false">
         </label>
         <div class="models-chips" role="toolbar" aria-label="Filter models">
-            <a class="models-chip models-chip--on" href="/models" data-filter="" aria-pressed="true">All <span>{{ total }}</span></a>
+            <button type="button" class="models-chip models-chip--on" data-filter="" aria-pressed="true">All <span>{{ total }}</span></button>
             {% for chip in chips %}
-            <a class="models-chip" href="/models?filter={{ chip.key }}" data-filter="{{ chip.key }}" aria-pressed="false">{{ chip.label }} <span>{{ chip.count }}</span></a>
+            <button type="button" class="models-chip" data-filter="{{ chip.key }}" aria-pressed="false">{{ chip.label }} <span>{{ chip.count }}</span></button>
             {% endfor %}
         </div>
+        {% if !provider_chips.is_empty() %}
+        <div class="models-provider-bar">
+            <p class="models-filter-label">Providers</p>
+            <div class="models-chips models-chips--providers" role="toolbar" aria-label="Filter by hosting provider">
+                <button type="button" class="models-chip models-provider-chip models-chip--on" data-provider="" aria-pressed="true">All providers <span>{{ total }}</span></button>
+                {% for p in provider_chips %}
+                <button type="button" class="models-chip models-provider-chip" data-provider="{{ p.key }}" aria-pressed="false">{{ p.label }} <span>{{ p.count }}</span></button>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
         <p class="models-count" id="models-count" aria-live="polite"></p>
     </div>
 
-    {% for group in groups %}
-    <section class="models-group" id="maker-{{ group.anchor }}" data-maker="{{ group.maker }}">
-        <h2>{{ group.maker }} <span class="models-group-count">{{ group.models.len() }}</span></h2>
-        <div class="models-grid">
-            {% for m in group.models %}
-            <article class="model-card{% if m.is_failing() %} model-card--down{% endif %}" data-filters="{{ m.filter_keys() }}" data-search="{{ m.search_text() }}">
-                <h3><a href="{{ m.path() }}">{{ m.name }}</a></h3>
-                <p class="model-card-id">{{ m.id }}</p>
-                <p class="model-card-line">{{ m.card_line() }}</p>
-                {% if let Some(hosts) = m.hosts_short() %}<p class="model-card-hosts" title="{{ m.hosts_long().unwrap_or_default() }}"><span>Hosts</span> {{ hosts }}</p>{% endif %}
-                <ul class="model-card-tags">
-                    {% for b in m.badges() %}<li class="tag-{{ b|lower }}">{{ b }}</li>{% endfor %}
-                    {% if m.is_failing() %}<li class="tag-down">Down now</li>{% endif %}
-                </ul>
-                <div class="model-card-foot">
-                    <dl class="model-card-stats">
-                        {% if m.is_free() %}
-                        <div><dt>Price</dt><dd>Free</dd></div>
-                        {% else %}
-                        <div><dt>In</dt><dd>{{ m.input_price() }}</dd></div>
-                        <div><dt>Out</dt><dd>{{ m.output_price() }}</dd></div>
-                        {% if let Some(p) = m.cache_read_price() %}<div><dt>Cached</dt><dd>{{ p }}</dd></div>{% endif %}
-                        {% endif %}
-                        <div><dt>Context</dt><dd>{{ m.context_short() }}</dd></div>
-                    </dl>
-                    <div class="model-card-actions">
-                        <a class="model-card-more" href="{{ m.path() }}" aria-label="{{ m.name }} details">Details</a>
-                        <a class="model-card-chat" href="{{ m.chat_href() }}" aria-label="Chat with {{ m.name }}">Chat</a>
-                    </div>
+    <div class="models-grid" id="models-grid">
+        {% for m in models %}
+        <article class="model-card{% if m.is_failing() %} model-card--down{% endif %}" data-filters="{{ m.filter_keys() }}" data-providers="{{ m.provider_keys() }}" data-search="{{ m.search_text() }} {{ m.filter_keys() }}">
+            <h3><a href="{{ m.path() }}">{{ m.name }}</a></h3>
+            <p class="model-card-id">{{ m.id }}</p>
+            <p class="model-card-line">{{ m.card_line() }}</p>
+            {% if let Some(hosts) = m.hosts_short() %}<p class="model-card-hosts" title="{{ m.hosts_long().unwrap_or_default() }}"><span>Hosted by</span> {{ hosts }}</p>{% endif %}
+            <ul class="model-card-tags">
+                {% for b in m.badges() %}<li class="tag-{{ b|lower }}">{{ b }}</li>{% endfor %}
+                {% if m.is_failing() %}<li class="tag-down">Down now</li>{% endif %}
+            </ul>
+            <div class="model-card-foot">
+                <dl class="model-card-stats">
+                    {% if m.is_free() %}
+                    <div><dt>Price</dt><dd>Free</dd></div>
+                    {% else %}
+                    {% if m.request > 0.0 %}<div><dt>Per request</dt><dd>${{ m.request }}</dd></div>{% endif %}
+                    <div><dt>In</dt><dd>{{ m.input_price() }}</dd></div>
+                    <div><dt>Out</dt><dd>{{ m.output_price() }}</dd></div>
+                    {% if let Some(p) = m.cache_read_price() %}<div><dt>Cached</dt><dd>{{ p }}</dd></div>{% endif %}
+                    {% endif %}
+                        {% if let Some(p) = m.video_request_price() %}<div><dt>Video</dt><dd>{{ p }}</dd></div>{% endif %}
+                    <div><dt>Context</dt><dd>{{ m.context_short() }}</dd></div>
+                </dl>
+                <div class="model-card-actions">
+                    <a class="model-card-more" href="{{ m.path() }}" aria-label="{{ m.name }} details">Details</a>
+                    <a class="model-card-chat" href="{{ m.chat_href() }}" aria-label="Chat with {{ m.name }}">Chat</a>
                 </div>
-            </article>
-            {% endfor %}
-        </div>
-    </section>
-    {% endfor %}
+            </div>
+        </article>
+        {% endfor %}
+    </div>
 
     <p class="models-empty" id="models-empty" hidden>No model matches. Try fewer words or another filter.</p>
 
-    <p class="models-note">Prices are per million tokens: input is what you send, output is what the model writes, and cached is input the host still holds from a recent request (a long system prompt, the earlier turns of a chat), billed at that lower rate when the host reports it cached; models without one bill all input at the input price. Each request is billed at what its host charged for it plus our fee, so these are typical prices: a host's cheaper hours make a request cost less, its dearer ones more, never more than three times the price listed here, and every reply says what it cost. They come out of a prepaid balance; <a href="/pricing">[[plan:casual:name]], [[plan:pro:name]], [[plan:dev:name]] and [[plan:max:name]]</a> include monthly usage, spent at these same prices on any model. "Hosts" are the companies whose servers may answer a model; your identity is removed before a request reaches them. Apps and scripts can read this list as JSON from <code>GET /v1/models</code>.</p>
+    <p class="models-lede">{{ total }} models across {{ provider_count }} hosting providers. <a href="/deepseek-uncensored">Compare DeepSeek versions</a> or <a href="/ai-without-restrictions">see our refusal tests</a>.</p>
+
+    <p class="models-note">Prices are per million tokens: input is what you send, output is what the model writes, and cached is input the host still holds from a recent request (a long system prompt, the earlier turns of a chat), billed at that lower rate when the host reports it cached; models without one bill all input at the input price. Models with a video input price use those input and output rates for every token in requests containing video. You can pay from your prepaid balance. <a href="/pricing">[[plan:casual:name]], [[plan:pro:name]], [[plan:dev:name]] and [[plan:max:name]]</a> include monthly usage credits. "Hosted by" lists the providers whose servers may answer a model; your identity is removed before a request reaches them. Apps and scripts can read this list as JSON from <code>GET /v1/models</code>.</p>
 
     <section class="faq models-faq">
         <h2>Questions</h2>
@@ -96,4 +109,4 @@
 </div>
 {% endblock %}
 
-{% block extra_js %}<script defer src="/static/js/models-page.js?v=2"></script>{% endblock %}
+{% block extra_js %}<script defer src="/static/js/chat/model-catalog-search.js?v=1"></script><script defer src="/static/js/models-page.js?v=4"></script>{% endblock %}

@@ -7,7 +7,7 @@
 {% block og_url %}https://obscurify.ai/guides{% endblock %}
 {% block canonical %}<link rel="canonical" href="https://obscurify.ai/guides">{% endblock %}
 
-{% block extra_css %}<link rel="stylesheet" href="/static/styles/guides.css?v=3">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/styles/guides.css?v=6">{% endblock %}
 
 {% block structured_data %}{{ structured_data|safe }}{% endblock %}
 
@@ -35,21 +35,28 @@
     <p>Every model has its own page with live prices, context length, the plan it needs and how its requests are routed. A few to start with:</p>
     <ul class="model-list">
         {% for m in popular_models %}
-        <li><a href="{{ m.path() }}">{{ m.name }}</a> <span class="model-list-meta">{{ m.maker }} · {{ m.plan_label() }}</span></li>
+        <li><a href="{{ m.path() }}">{{ m.name }}</a> <span class="model-list-meta">{% if let Some(hosts) = m.hosts_short() %}{{ hosts }} · {% endif %}{{ m.plan_label() }}</span></li>
         {% endfor %}
     </ul>
     <p><a href="/models">See all models and prices</a></p>
 
     <h2>Tutorials &amp; technical deep dives</h2>
     <ul>
+        <li><a href="/private-coding-agent">obscurify-code: private coding agent with repo firewall &amp; Intel TDX E2EE</a></li>
+        <li><a href="/tinfoil-alternative">Tinfoil alternative: verifiable TEE inference &amp; no-email privacy</a></li>
         <li><a href="/tutorials/claude-code">Claude Code on uncensored and security models (/v1/messages)</a></li>
         <li><a href="/tutorials/opencode">OpenCode setup on uncensored and coding models</a></li>
         <li><a href="/tutorials/cline">Cline setup on Obscurify.ai</a></li>
         <li><a href="/tutorials/unlinkable_coding_agents">Unlinkable coding agents (local proxy for Claude Code, Codex, OpenCode, Cline, Roo Code)</a></li>
         <li><a href="/tutorials/ghidra-mcp">Ghidra MCP + uncensored LLM reverse engineering setup</a></li>
         <li><a href="/tutorials/ida-pro-mcp">IDA Pro MCP setup on uncensored models</a></li>
+        <li><a href="/tutorials/gepetto-ida">Gepetto IDA Pro plugin setup with OpenAI-compatible uncensored models</a></li>
+        <li><a href="/tutorials/burp-ai-agent">Burp Suite Custom AI Agent (burp-ai-agent) setup on uncensored models</a></li>
         <li><a href="/tutorials/reverse-engineer-anything">Reverse Engineer Anything MCP setup</a></li>
         <li><a href="/tutorials/pentestgpt">PentestGPT on non-refusing cybersecurity models</a></li>
+        <li><a href="/tutorials/strix">Strix AI pentest agent on uncensored models</a></li>
+        <li><a href="/tutorials/shannon">Shannon AI pentester setup on Obscurify.ai</a></li>
+        <li><a href="/tutorials/pentagi">PentAGI setup on Obscurify.ai</a></li>
         <li><a href="/tutorials/kali-gpt">Kali GPT CLI setup on Obscurify.ai</a></li>
         <li><a href="/tutorials/tee">Encrypted Mode (Intel TDX TEE) and client verification</a></li>
         <li><a href="/tutorials/secret_scrubbing">Credential scrubbing header (X-Obscurify-Scrub-Secrets)</a></li>
@@ -66,7 +73,7 @@
         <li><a href="/blog/obscurify-android-app">Obscurify.ai Android app with built-in Tor</a></li>
         <li><a href="/blog/obscurify-mcp-server">Obscurify.ai MCP server (@obscurify/mcp)</a></li>
         <li><a href="/agents">Obscurify.ai for AI agents</a> · <a href="/tutorials">All tutorials</a> · <a href="/blog">All blog posts</a></li>
-        <li><a href="/about">About Obscurify.ai</a> · <a href="/pricing">Plans and pricing</a> · <a href="/android">Android app</a> · <a href="/sharing">GPU sharing</a> · <a href="/privacy">Privacy policy</a></li>
+        <li><a href="/about">About Obscurify.ai</a> · <a href="/pricing">Plans and pricing</a> · <a href="/android">Android app</a> · <a href="/privacy">Privacy policy</a></li>
     </ul>
 
     <a class="cta-button cta-float" href="/">Chat</a>

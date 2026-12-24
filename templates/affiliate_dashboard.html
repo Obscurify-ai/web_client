@@ -58,7 +58,7 @@
     <div class="card">
         <h2>Balance</h2>
         <div class="stats">
-            <div class="stat"><span>Held (in hold period)</span><b id="held">–</b><span id="nextRelease"></span></div>
+            <div class="stat"><span>Held</span><b id="held">–</b><span id="nextRelease"></span></div>
             <div class="stat"><span>Available</span><b class="green" id="available">–</b></div>
             <div class="stat"><span>Paid out</span><b id="paidOut">–</b></div>
             <div class="stat"><span>Available as credit (+<span id="bonusPct"></span>%)</span><b class="green" id="creditAvail">–</b></div>
@@ -67,19 +67,28 @@
 
     <div class="card">
         <h2>Payout method</h2>
-        <div class="tabs" id="railTabs">
+        <p id="pendingSetup" class="muted" hidden>Your link is active. Commissions stay on hold until you set up payouts and the hold period ends.</p>
+        <div class="notice" id="taxReview" hidden>
+            <strong>Payouts are on hold for tax review.</strong>
+            <p>You keep earning commission. Check here for any forms we need. Never email tax documents or your affiliate number.</p>
+            <a id="taxRequest" hidden target="_blank" rel="noopener noreferrer">Submit requested documents via Dropbox</a>
+        </div>
+        <div class="tabs" id="railTabs" style="margin-top:12px">
             <button data-rail="credit">Obscurify credit</button>
-            <button data-rail="lightning">Lightning</button>
             <button data-rail="stripe">Bank (Stripe)</button>
-            <button data-rail="monero">Monero (manual)</button>
         </div>
         <div class="muted" id="currentRail"></div>
 
         <div class="rail" data-panel="credit">
             <p>Take your available commission as Obscurify credit, with <strong>+<span class="bonus"></span>%</strong>, whenever you like (from $<span id="minCredit"></span>). Your browser makes blind vouchers that the server signs without seeing them, so no one can tell which account you redeem them in. Paste them into any account under Account &rarr; Vouchers.</p>
+            <div id="creditSetup" hidden>
+                <div class="actions"><button id="useCredit" class="primary">Use credit payouts</button></div>
+            </div>
+            <div id="creditControls" hidden>
             <label for="creditAmount">Credit amount (USD)</label>
             <input type="number" id="creditAmount" min="1" step="0.01">
             <div class="actions"><button class="primary" id="takeCredit">Make vouchers</button></div>
+            </div>
             <div id="creditMsg" class="muted"></div>
             <div id="voucherBox" style="display:none;">
                 <p class="ok">Your vouchers. Save them now; they are only stored in this browser until you clear them.</p>
@@ -88,16 +97,9 @@
             </div>
         </div>
 
-        <div class="rail" data-panel="lightning" style="display:none;">
-            <p>Paid automatically in the monthly run (on the 5th) when at least $<span id="minLightning"></span> is available. Use a Lightning address from a wallet that supports them.</p>
-            <label for="lnAddress">Lightning address</label>
-            <input type="text" id="lnAddress" placeholder="you@wallet.example" autocomplete="off">
-            <div class="actions"><button class="primary" id="saveLightning">Pay me over Lightning</button></div>
-        </div>
-
         <div class="rail" data-panel="stripe" style="display:none;">
-            <p>Paid automatically to your bank in the monthly run when at least $<span id="minStripe"></span> is available. Stripe verifies your identity and keeps your bank details; we only see that your account is ready. Available in the US, UK, EEA, Canada and Switzerland.</p>
-            <label for="stripeCountry">Country</label>
+            <p>Paid automatically to your bank in the monthly run when at least $<span id="minStripe"></span> is available. Stripe verifies your identity and keeps your bank details. Available in the US, EEA, Canada and Switzerland.</p>
+            <label for="stripeCountry">Country of your Stripe account</label>
             <select id="stripeCountry"></select>
             <div class="actions">
                 <button id="stripeDashboard" style="display:none;">Open Stripe dashboard</button>
@@ -106,12 +108,6 @@
             <div id="stripeState" class="muted"></div>
         </div>
 
-        <div class="rail" data-panel="monero" style="display:none;">
-            <p>Monero payouts are sent by hand: after each monthly run (from $<span id="minMonero"></span>) we send XMR to this address within a few business days and the transaction id appears below.</p>
-            <label for="xmrAddress">Monero address</label>
-            <input type="text" id="xmrAddress" placeholder="4… or 8…" autocomplete="off">
-            <div class="actions"><button class="primary" id="saveMonero">Pay me in Monero</button></div>
-        </div>
         <div id="railMsg" class="muted"></div>
     </div>
 
@@ -139,9 +135,10 @@
 
     <div class="card">
         <h2>Settings</h2>
-        <label for="email">Email for payout notices (optional)</label>
-        <input type="email" id="email" placeholder="you@example.com">
-        <div class="actions"><button id="saveEmail">Save email</button></div>
+        <div id="oldEmail" hidden>
+            Payout notices go to <span id="email"></span>.
+            <button id="removeEmail">Remove email</button>
+        </div>
         <p class="muted">A new affiliate number signs out every other browser.</p>
         <div id="newNumber"></div>
         <div class="actions"><button id="rotateNumber">Get a new affiliate number</button></div>
@@ -150,6 +147,6 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/blind-voucher.js"></script>
-<script src="/static/js/affiliate-dashboard.js"></script>
+<script src="/static/js/blind-voucher.js?v=1"></script>
+<script src="/static/js/affiliate-dashboard.js?v=4"></script>
 {% endblock %}

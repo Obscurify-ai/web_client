@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <meta name="theme-color" content="#000000">
+    <title>Obscurify</title>
+    <link rel="icon" href="/static/images/favicon-96x96.png">
+    <script src="/static/js/chat/chat-compact.js?v=4" defer></script>
+    <script src="/static/js/private-sessions.js?v=35" defer></script>
+    <script src="/static/js/chat/model-catalog-search.js?v=1" defer></script>
+    <script src="/static/js/telegram-chat.js?v=7" defer></script>
+    <link rel="stylesheet" href="/static/styles/telegram.css?v=4">
+</head>
+<body>
+    <main>
+        <header class="bar" aria-label="Obscurify">
+            <button type="button" id="account-button">Sign in</button>
+            <button type="button" id="model-button" aria-label="Select model" aria-haspopup="dialog" disabled>Guest chat</button>
+            <div class="bar-end">
+                <button type="button" id="chats-button" aria-label="Chats" aria-haspopup="dialog" hidden>
+                    <span id="chats-count">1</span>
+                    <span id="chats-busy-dot" class="busy-dot" aria-hidden="true" hidden></span>
+                </button>
+                <button type="button" id="clear-chat" aria-label="New chat" title="New chat" disabled>
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                </button>
+            </div>
+        </header>
+        <section id="messages" role="log" aria-label="Conversation"></section>
+        <p id="status" role="status"></p>
+        <form id="chat" data-model="{{ guest_model }}">
+            <div class="composer">
+                <textarea id="prompt" aria-label="Message" placeholder="Message or / for commands" rows="1" maxlength="12000" required></textarea>
+                <button type="submit" id="send-message" aria-label="Send" title="Send">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
+                </button>
+                <button type="button" id="stop-message" aria-label="Stop" title="Stop" hidden>
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1"/></svg>
+                </button>
+            </div>
+            <div id="slash-commands" role="group" aria-label="Slash commands" hidden>
+                <button type="button" value="/compact">/compact <small>Summarize earlier messages</small></button>
+                <button type="button" value="/chats">/chats <small>Switch conversations</small></button>
+                <button type="button" value="/new">/new <small>Start a new chat</small></button>
+                <button type="button" value="/model">/model <small>Select model</small></button>
+            </div>
+        </form>
+        <dialog id="account-dialog" aria-labelledby="account-title">
+            <h2 id="account-title">Account</h2>
+            <form id="sign-in-form" autocomplete="off">
+                <label for="api-key">API key</label>
+                <small id="key-help">Copy your API key from the Account page on Obscurify.</small>
+                <input id="api-key" type="password" maxlength="512" autocapitalize="none" spellcheck="false" aria-describedby="key-help" required>
+                <p id="signin-status" role="status"></p>
+                <div class="dialog-actions">
+                    <button type="button" id="show-signup">Create account</button>
+                    <button type="submit">Sign in</button>
+                </div>
+            </form>
+            <form id="signup-form" autocomplete="off" hidden>
+                <div id="accept-terms">
+                    <label><input type="checkbox" required> I am 18 or older and agree to the <a href="/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a></label>
+                </div>
+                <div id="save-account-code" hidden>
+                    <label for="new-account-code">Account code</label>
+                    <input id="new-account-code" type="text" readonly>
+                    <small>Save this code. You’ll need it to recover your account and get an API key.</small>
+                </div>
+                <p id="signup-status" role="status"></p>
+                <div class="dialog-actions">
+                    <button type="button" id="back-to-signin">Back</button>
+                    <button type="submit" id="create-account">Create account</button>
+                </div>
+            </form>
+            <div id="account-details" hidden>
+                <button type="button" id="sign-out">Sign out</button>
+            </div>
+            <div class="dialog-actions">
+                <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
+                <button type="button" data-close>Done</button>
+            </div>
+        </dialog>
+        <dialog id="topup-dialog" aria-labelledby="topup-title">
+            <h2 id="topup-title">Add credit</h2>
+            <p id="topup-text"></p>
+            <div class="dialog-actions">
+                <button type="button" data-close>Close</button>
+                <a id="topup-go" class="button" href="/account#voucherSection" target="_blank" rel="noopener noreferrer">Add credit</a>
+            </div>
+        </dialog>
+        <dialog id="chats-dialog" aria-labelledby="chats-title">
+            <div class="bar">
+                <button type="button" data-close aria-label="Done" title="Back">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
+                </button>
+                <h2 id="chats-title">Chats</h2>
+                <button type="button" id="chats-new" aria-label="New chat">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                </button>
+            </div>
+            <div id="chats-list"></div>
+        </dialog>
+        <dialog id="model-picker" aria-labelledby="picker-title">
+            <div class="bar">
+                <button type="button" data-close aria-label="Done" title="Back">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
+                </button>
+                <h2 id="picker-title">Select model</h2>
+            </div>
+            <div class="model-search">
+                <input id="model-search" type="search" aria-label="Search models" placeholder="Search models" autocomplete="off">
+            </div>
+            <div id="model-options"></div>
+        </dialog>
+    </main>
+</body>
+</html>

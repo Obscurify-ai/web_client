@@ -1,0 +1,15 @@
+<form id="guide-try" class="guide-try" data-model="{{ demo.id }}"{% if let Some(limit) = demo.trial_limit %} data-trial-limit="{{ limit }}"{% endif %}>
+    <div class="try-line">
+        <label for="try-question">{{ demo.title }}</label>
+        <span>{{ demo.name }}</span>
+    </div>
+    <div class="try-compose">
+        <textarea id="try-question" rows="2" maxlength="{% if demo.trial_limit.is_some() %}1000{% else %}4000{% endif %}" placeholder="{{ demo.hint }}" dir="auto" autocomplete="off" required></textarea>
+        <button type="submit" disabled>{{ demo.send }}</button>
+    </div>
+    <div class="try-line">
+        <small><span>{{ demo.note }}</span> <a href="{{ demo.link_href }}">{{ demo.link_label }}</a></small>
+        <button type="reset" hidden>{{ demo.clear }}</button>
+    </div>
+    <div role="status" dir="auto"></div>
+</form>

@@ -4,10 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark">
-    {% block meta_description %}<meta name="description" content="{% block description %}Obscurify.ai - Anonymous AI chat. Access private AI models with no logs, no tracking, and no identity required.{% endblock %}">{% endblock %}
-    <meta name="keywords" content="{% block keywords %}anonymous ai, private ai, local llm, local ai, local ai agents, run ai locally, ai surveillance, ai privacy, anonymous chatgpt, private chatbot, no-logs ai, uncensored ai, ai vpn, local language model, browser ai, offline ai{% endblock %}">
+    {% block meta_description %}<meta name="description" content="{% block description %}Obscurify.ai - Anonymous AI chat. Access private AI models with no chat logs, no tracking, and no identity required.{% endblock %}">{% endblock %}
     <meta name="robots" content="{% block robots %}index, follow{% endblock %}">
-    <title>{% block title %}Obscurify.ai - Anonymous AI Chat | Private AI with No Logs{% endblock %}</title>
+    <title>{% block title %}Obscurify.ai - Anonymous AI Chat | Private AI with No Chat Logs{% endblock %}</title>
     {% block canonical %}{% endblock %}
     {% include "agent_meta.html" %}
 
@@ -15,7 +14,7 @@
     <meta property="og:type" content="{% block og_type %}website{% endblock %}">
     <meta property="og:site_name" content="Obscurify.ai">
     <meta property="og:title" content="{% block og_title %}Obscurify.ai - Anonymous AI Chat{% endblock %}">
-    <meta property="og:description" content="{% block og_description %}Access frontier AI models privately. No logs, no tracking, no identity required. Pay with crypto. Your VPN for AI.{% endblock %}">
+    <meta property="og:description" content="{% block og_description %}Access frontier AI models privately. No chat logs, no tracking, no identity required. Pay with crypto. Your VPN for AI.{% endblock %}">
     <meta property="og:image" content="{% block og_image %}https://obscurify.ai/static/images/web-app-manifest-512x512.png?v=2{% endblock %}">
     <meta property="og:url" content="{% block og_url %}https://obscurify.ai{% endblock %}">
 
@@ -27,7 +26,7 @@
     <link rel="icon" href="/static/images/favicon.svg?v=2" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/static/images/apple-touch-icon.png?v=2">
     <link rel="manifest" href="/static/site.webmanifest?v=2">
-    <link rel="stylesheet" href="/static/styles/common.css?v=13">
+    <link rel="stylesheet" href="/static/styles/common.css?v=15">
     {% block extra_css %}{% endblock %}
 
     <!-- Structured Data -->
@@ -86,15 +85,15 @@
     </nav>
     {% endblock %}
 
-    <!-- Shown after a username/password sign-in until the account switches to its account code -->
-    <div id="migrationBanner" role="status" style="position: sticky; top: 0; z-index: 1000; display: none; padding: 10px 16px; text-align: center; font-size: 0.9rem; background: #3a2a00; color: #ffd27a; border-bottom: 1px solid #fbbf24;">
-        Username and password sign-in is being retired. <a href="/account" style="color: #fff; font-weight: 600;">Switch to your account code</a>.
-    </div>
-    <script src="/static/js/first-visit.js?v=6"></script>
+    <!-- Shown after a username/password sign-in until the account switches to its account code.
+         The text is added by the script below, so crawlers and text extractors don't read it as every page's first line. -->
+    <div id="migrationBanner" role="status" style="position: sticky; top: 0; z-index: 1000; display: none; padding: 10px 16px; text-align: center; font-size: 0.9rem; background: #3a2a00; color: #ffd27a; border-bottom: 1px solid #fbbf24;"></div>
     <script src="/static/js/webmcp.js?v=1" defer></script>
     <script>
         if (/(?:^|;\s*)obscurify_migrate=1/.test(document.cookie) && location.pathname !== '/account') {
-            document.getElementById('migrationBanner').style.display = 'block';
+            var mb = document.getElementById('migrationBanner');
+            mb.innerHTML = 'Username and password sign-in is being retired. <a href="/account" style="color: #fff; font-weight: 600;">Switch to your account code</a>.';
+            mb.style.display = 'block';
         }
     </script>
 
@@ -113,6 +112,7 @@
                 <a href="/contact">Contact</a> |
                 <a href="/terms">Terms of Service</a> |
                 <a href="/privacy">Privacy Policy</a> |
+                <a href="/privacy#choices">Your Privacy Choices</a> |
                 <a href="/delete-account">Delete Account</a> |
                 <a href="/canary">Canary</a> |
                 <a href="/android">Android App</a> |
@@ -125,6 +125,7 @@
     </footer>
     {% endblock %}
 
+    <script src="/static/js/first-visit.js?v=7"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

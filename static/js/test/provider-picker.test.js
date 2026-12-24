@@ -17,17 +17,22 @@ const {
     modelSearchResults,
     PROVIDER_SEARCH_MODEL_LIMIT,
     FREE_CATEGORY,
-    privacyLabels
+    privacyLabels,
+    modelDisplayName,
+    formatHostSuffix,
+    modelProviders,
+    formatProvidersLabel,
+    resolveFailoverSelection
 } = require('../chat/chat-models');
 
 const models = [
-    { id: 'anthropic/claude-opus-4.8:thinking', name: 'Anthropic: Claude Opus 4.8 (Thinking)', pricing: { prompt: 0.000015, completion: 0.000075 } },
-    { id: 'google/gemini-3.1', name: 'Google: Gemini 3.1', pricing: { prompt: 0.000001, completion: 0.000002 } },
-    { id: 'openai/gpt-5-nano', name: 'OpenAI: GPT-5 Nano', pricing: { prompt: 0, completion: 0 } },
-    { id: 'cohere/north-mini-code:free', name: 'Cohere: North Mini Code (free)', pricing: { prompt: 0, completion: 0 } },
-    { id: 'thedrummer/rocinante-12b-v1.1', name: 'TheDrummer: Rocinante 12B', pricing: { prompt: 0.0000002, completion: 0.0000004 }, categories: ['Writing', 'Roleplay'] },
-    { id: 'z-ai/glm-5.3-uncensored', name: 'Z.ai: GLM 5.3 Uncensored', pricing: { prompt: 0.0000003, completion: 0.0000006 } },
-    { id: 'tencent/hy-mt2-7b', name: 'Tencent: Hy-MT2 7B', pricing: { prompt: 0.0000003, completion: 0.000001 }, categories: ['Zero retention', 'Translation'] }
+    { id: 'anthropic/claude-opus-4.8:thinking', name: 'Claude Opus 4.8 (Thinking) (Anthropic)', providers: ['Anthropic'], pricing: { prompt: 0.000015, completion: 0.000075 } },
+    { id: 'google/gemini-3.1', name: 'Gemini 3.1 (Google)', providers: ['Google'], pricing: { prompt: 0.000001, completion: 0.000002 } },
+    { id: 'openai/gpt-5-nano', name: 'GPT-5 Nano (OpenAI)', providers: ['OpenAI'], pricing: { prompt: 0, completion: 0 } },
+    { id: 'cohere/north-mini-code:free', name: 'North Mini Code (free) (Cohere)', providers: ['Cohere'], pricing: { prompt: 0, completion: 0 } },
+    { id: 'thedrummer/rocinante-12b-v1.1', name: 'Rocinante 12B (TheDrummer)', providers: ['TheDrummer'], pricing: { prompt: 0.0000002, completion: 0.0000004 }, categories: ['Writing', 'Roleplay'] },
+    { id: 'z-ai/glm-5.3-uncensored', name: 'GLM 5.3 Uncensored', providers: ['Heabsy', 'Kitani'], pricing: { prompt: 0.0000003, completion: 0.0000006 } },
+    { id: 'tencent/hy-mt2-7b', name: 'Hy-MT2 7B (Tencent)', providers: ['Tencent'], pricing: { prompt: 0.0000003, completion: 0.000001 }, categories: ['Zero retention', 'Translation'] }
 ];
 
 const FRONTIER = ['*opus-4.8*'];
@@ -90,15 +95,65 @@ describe('Category List', () => {
         assertEqual(values.slice(0, 3), ['Favorites', '', 'Free'], 'the always-relevant ones stay');
     });
 
-    it('keeps providers after the categories, alphabetically with counts', () => {
+    it('keeps hosting providers after the categories, alphabetically with counts across multi-host models', () => {
         const providers = buildProviderEntries(models, [], context()).filter((entry) => entry.kind === 'provider');
 
         assertEqual(
             providers.map((entry) => entry.label),
-            ['Anthropic', 'Cohere', 'Google', 'OpenAI', 'Tencent', 'TheDrummer', 'Z.ai'],
-            'providers are sorted'
+            ['Anthropic', 'Cohere', 'Google', 'Heabsy', 'Kitani', 'OpenAI', 'Tencent', 'TheDrummer'],
+            'providers come from hosting providers and are sorted'
         );
-        assertEqual(providers[0].count, 1, 'each provider counts its own models');
+        assertEqual(providers[0].count, 1, 'each provider counts models it hosts');
+        assertEqual(modelVisibleForFilter(models[5], 'Heabsy', context()), true, 'multi-host matches first host');
+        assertEqual(modelVisibleForFilter(models[5], 'Kitani', context()), true, 'multi-host matches second host');
+    });
+
+    it('formats multi-host subtitles and leaves undisclosed hosts blank', () => {
+        assertEqual(formatProvidersLabel([]), '');
+        assertEqual(formatProvidersLabel(['Phala']), 'Phala');
+        assertEqual(formatProvidersLabel(['Aoru AI', 'ArliAI']), 'Aoru AI, ArliAI');
+        assertEqual(formatProvidersLabel(['Kitani', 'Heabsy', 'Entrim', 'Astorias']), 'Kitani, Heabsy +2');
+        assertEqual(modelProviders({ id: 'x/y', name: 'DeepSeek: Model', providers: [] }), [], 'explicit empty providers kept empty');
+    });
+
+    it('updates selected model and provider filter when failover happens', () => {
+        const plan = resolveFailoverSelection(
+            { model: 'cohere/north-mini-code:free', provider: 'Cohere', providers: ['Cohere'], failed_over: true },
+            models,
+            'openai/gpt-5-nano',
+            'OpenAI',
+            context()
+        );
+        assertEqual(plan.model, 'cohere/north-mini-code:free');
+        assertEqual(plan.provider, 'Cohere');
+        assertEqual(plan.nextFilter, 'Cohere');
+    });
+
+    it('formats and strips host suffixes without duplicating parentheticals', () => {
+        assertEqual(
+            modelDisplayName({ name: 'GLM 5.3 Flash Uncensored Roleplay (RouterHub)', providers: ['RouterHub'] }),
+            'GLM 5.3 Flash Uncensored Roleplay'
+        );
+        assertEqual(
+            modelDisplayName({ name: 'Kimi K3.1 Pro Uncensored (Astorias, Non-ZDR)', providers: ['Astorias'] }),
+            'Kimi K3.1 Pro Uncensored (Non-ZDR)'
+        );
+        assertEqual(
+            modelDisplayName({ name: 'DeepSeek V4.1 Flash 1017 Uncensored TEE (Thinking) (Phala)', providers: ['Phala'] }),
+            'DeepSeek V4.1 Flash 1017 Uncensored TEE (Thinking)'
+        );
+        assertEqual(
+            modelDisplayName({ name: 'Ling 3.1 Flash (Ant Ling (via Novita))', providers: ['Ant Ling (via Novita)'] }),
+            'Ling 3.1 Flash'
+        );
+        assertEqual(
+            formatHostSuffix('Qwen4 35B A3B Heretic (Creekside)', 'Creekside Compute'),
+            'Qwen4 35B A3B Heretic (Creekside Compute)'
+        );
+        assertEqual(
+            formatHostSuffix('Qwen 3.8 27B Uncensored Fast by Heabsy', 'Heabsy'),
+            'Qwen 3.8 27B Uncensored Fast (Heabsy)'
+        );
     });
 
     it('labels the current selection for the picker button', () => {
@@ -271,4 +326,13 @@ describe('Category Picker Model Search', () => {
         assertEqual(explicit.results.length, 2, 'respects an explicit limit');
         assertEqual(explicit.truncated, true, 'still flags truncation');
     });
+});
+describe('Non-token prices', () => {
+    for (const model of [
+        { pricing: { prompt: 0, completion: 0, request: '0.13' } },
+        { is_free: false, pricing: { prompt: 0, completion: 0, audio_output: 0.01 } }
+    ]) {
+        assert(!isFreeModel(model), 'zero token prices alone do not make a model free');
+        assert(!isCheapModel(model), 'a separate charge cannot qualify as cheap on token prices alone');
+    }
 });

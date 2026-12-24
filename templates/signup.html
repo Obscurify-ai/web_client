@@ -41,9 +41,12 @@
                 <div class="form-group tos-checkbox">
                     <label>
                         <input type="checkbox" id="acceptTos" name="accept_tos" value="1" required>
-                        I agree to the <a href="/terms" target="_blank">Terms of Service</a>
+                        <span>I am 18 or older and agree to the <a href="/terms" target="_blank">Terms of Service</a></span>
                     </label>
                 </div>
+                <p class="tos-checkbox" style="font-size: 0.85rem; color: #9aa1aa; margin: 0 0 12px 0;">
+                    How we handle your data is in the <a href="/privacy" target="_blank">Privacy Policy</a>.
+                </p>
                 <button type="submit" class="submit-btn" id="createBtn">Create Account</button>
             </form>
         </div>
@@ -52,7 +55,6 @@
             <h3 style="color: #fff; margin: 0 0 4px 0;">Your account code</h3>
             <p style="color: #aaa; margin: 0;">Write it down. Lose it and the account is gone.</p>
             <div class="account-number-box" id="accountNumber" title="Tap to copy" style="cursor: pointer;"></div>
-            <p id="starterCredit" style="display:none; color: #4ade80; margin: 0 0 12px 0;"></p>
             <p id="unusedNotice" style="display:none; color: #aaa; font-size: 0.9em; margin: 0 0 12px 0;"></p>
             <p id="copyNumberHint" style="color: #9aa1aa; font-size: 0.8rem; text-align: center; margin: -6px 0 12px 0;">Tap the code to copy it.</p>
             <label class="saved-check">
@@ -74,7 +76,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/private-sessions.js?v=30"></script>
+<script src="/static/js/private-sessions.js?v=35"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     // Affiliate code: from this page's link, else the last affiliate link this
@@ -104,7 +106,50 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('errorMessage').textContent = message;
     }
 
-    document.getElementById('signupForm').addEventListener('submit', function (e) {
+    // A lost response may have left a real account on the server. Keep its
+    // code only in this page until we know the result, even across retries.
+    var pending = null;
+    async function signInPending() {
+        var response = await fetch('/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ account_key: pending.key })
+        });
+        if (response.status === 401) return false;
+        if (!response.ok || !(await response.json()).success) throw new Error();
+        return true;
+    }
+
+    async function createOrRecover(payload, retry) {
+        // Check before sending another sign-up, which would consume another
+        // signup slot. Only an unknown key means we should try creating it.
+        if (retry && await signInPending()) return {};
+        var response;
+        try {
+            response = await fetch('/create_account', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+        } catch (_) {
+            // The request may have committed before the connection dropped.
+        }
+        if (!response || response.status === 409 || response.status >= 500) {
+            if (await signInPending()) return {};
+            throw new Error();
+        }
+        if (response.status === 201) {
+            // The status confirms creation even if the optional notice was lost.
+            return response.json().catch(function () { return {}; });
+        }
+        var failure = await response.json().catch(function () { return {}; });
+        return { error: failure.error || 'Could not create an account. Try again.' };
+    }
+
+    document.getElementById('signupForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var btn = document.getElementById('createBtn');
+        if (btn.disabled) return;
         var form = this;
         document.getElementById('errorDisplay').style.display = 'none';
 
@@ -139,78 +184,59 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('formLanding').value = payload.landing || '';
             HTMLFormElement.prototype.submit.call(form);
         }
-        if (!window.PrivateSessions || !PrivateSessions.wasmWorks()) {
-            postForm();
-            e.preventDefault();
-            return;
-        }
-        e.preventDefault();
-
-        var btn = document.getElementById('createBtn');
         btn.disabled = true;
-        // The code is made here and only a key derived from it is sent
-        // (private-sessions.js), so the server never learns it. Only if this
-        // browser can't make it does the plain form go instead.
-        var made = null;
-        // A new account starts with an empty private-chat wallet. This browser may still hold
-        // another account's (signed in, never signed out): its wallet and seed go, as on signing
-        // out, and come back from that account's code when it signs in again. Kept, the wallet
-        // would take the old seed for this account's previous code and spend its money here.
-        PrivateSessions.forget();
-        PrivateSessions.newCode().then(function (code) {
-            made = code;
-            return PrivateSessions.keys(code);
-        }).then(function (key) {
-            payload.account_key = key;
-        }, function () {
-            PrivateSessions.forget();
-            postForm();
-            throw null;
-        })
-        .then(function () {
-            return fetch('/create_account', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-        })
-        .then(function (response) { return response.json(); })
-        .then(function (data) {
-            if (made && !data.error) data.account_number = made;
-            if (data.error || !data.account_number) {
-                if (window.PrivateSessions) PrivateSessions.forget();
-                btn.disabled = false;
-                showError(data.error || 'Could not create an account. Try again.');
+        var retry = !!pending;
+        if (!pending) {
+            if (!window.PrivateSessions || !PrivateSessions.wasmWorks()) {
+                postForm();
                 return;
             }
-            if (window.ObscurifyFunnel) window.ObscurifyFunnel.step('signup');
             try {
-                localStorage.removeItem('obscurify_first_source');
-                localStorage.removeItem('obscurify_landing');
-                localStorage.removeItem(AFF_KEY);
-            } catch (e) {}
-            showCode(document.getElementById('accountNumber'), data.account_number);
-            if (!made && window.PrivateSessions && /[a-z]/i.test(data.account_number)) PrivateSessions.setAccountKind('code');
-            if (data.starter_credit) {
-                var credit = document.getElementById('starterCredit');
-                credit.textContent = data.pro_access_until
-                    ? 'You have $' + data.starter_credit + ' of starter credit, and every model (uncensored ones included) is open until ' + new Date(data.pro_access_until).toLocaleDateString() + '. Use it in the chat or with your API key.'
-                    : 'You have $' + data.starter_credit + ' of starter credit. Use it on any model your plan includes, in the chat or with your API key.';
-                credit.style.display = 'block';
+                var code = await PrivateSessions.newCode();
+                var keys = await PrivateSessions.keysOf(code);
+                pending = { code: code, key: keys.loginKey, seed: keys.seed };
+            } catch (_) {
+                postForm();
+                return;
             }
-            document.getElementById('createStep').style.display = 'none';
-            if (data.unused_account_delete_days) {
-                var notice = document.getElementById('unusedNotice');
-                notice.textContent = 'Accounts that are never funded or used are deleted after ' + data.unused_account_delete_days + ' days.';
-                notice.style.display = 'block';
-            }
-            document.getElementById('savedStep').style.display = 'block';
-        })
-        .catch(function (error) {
-            if (error === null) return; // the plain form went instead
+        }
+        payload.account_key = pending.key;
+        var data;
+        try {
+            data = await createOrRecover(payload, retry);
+        } catch (_) {
             btn.disabled = false;
-            showError('Error: ' + error.message);
-        });
+            showError('We could not confirm your account. Check your connection and try again on this page.');
+            return;
+        }
+        if (data.error) {
+            btn.disabled = false;
+            showError(data.error);
+            return;
+        }
+        // Only switch wallets once the new account is confirmed. Storage
+        // restrictions must never prevent someone saving their account code.
+        try {
+            PrivateSessions.startNewWallet(pending.seed);
+        } catch (_) {
+            showError('Browser storage is unavailable. Save your code and sign in with storage enabled to use private sessions.');
+            document.getElementById('savedCheck').disabled = true;
+        }
+        showCode(document.getElementById('accountNumber'), pending.code);
+        pending = null;
+        try {
+            localStorage.removeItem('obscurify_first_source');
+            localStorage.removeItem('obscurify_landing');
+            localStorage.removeItem(AFF_KEY);
+        } catch (e) {}
+        document.getElementById('createStep').style.display = 'none';
+        if (data.unused_account_delete_days) {
+            var notice = document.getElementById('unusedNotice');
+            notice.textContent = 'Accounts that are never funded or used are deleted after ' + data.unused_account_delete_days + ' days.';
+            notice.style.display = 'block';
+        }
+        document.getElementById('savedStep').style.display = 'block';
+        if (window.ObscurifyFunnel) window.ObscurifyFunnel.step('signup');
     });
 
     function showCode(box, code) {

@@ -22,14 +22,10 @@ const WIPE_SESSION_KEYS = ['obscurify_requested_model'];
 // Local Mode's downloaded GGUF files (BrowserAgentKit llama-bridge.js MODEL_CACHE) and local search embeddings model.
 const WIPE_CACHES = ['bak-gguf-v1', 'obscurify-search-model-v1'];
 
-// Turn temporary chat on or off. Either way the open chat is left for a fresh one,
-// unless `fresh` is false (opening a saved chat does its own switching).
+// Turn temporary chat on or off. Either way the open chat is left for a fresh one
+// (while any running chat keeps going in the background), unless `fresh` is false
+// (opening a saved or running temp chat does its own switching).
 function setTemporaryChat(on, fresh = true) {
-    // A streaming answer is saved (or, in a temporary chat, dropped) before the switch.
-    if (fresh && isGeneratingResponse) {
-        finishAnswerBeforeSwitch().then(() => setTemporaryChat(on, fresh));
-        return;
-    }
     if (fresh) startNewConversation();
     temporaryChat = on;
     document.getElementById('temp-chat-btn')?.setAttribute('aria-pressed', String(on));
@@ -51,6 +47,13 @@ updateModelDisplayName = function() {
 async function wipeBrowser() {
     // Nothing may be saved again on the way out.
     temporaryChat = true;
+    if (typeof activeRuns !== 'undefined') {
+        for (const run of activeRuns.values()) {
+            try { run.abortController.abort(); } catch (_e) { /* noop */ }
+        }
+        activeRuns.clear();
+    }
+    if (typeof tempConversations !== 'undefined') tempConversations.clear();
     messages = [];
     if (window.ChatSearch) ChatSearch.wipe();
     // The synced copy goes too (chat-sync.js), or the chats would come straight back.

@@ -209,31 +209,44 @@ function teeCaptureFor(response, model, encrypted) {
 // POST a streamed chat request (chat-thread.js) as a background reply when signed in.
 // `meta.kind` ('chat' | 'code') makes it resumable after the page closes; `meta.encrypted` sends
 // it end-to-end encrypted to a TEE model (chat-tee.js:
-// whole, never as a held thread, and decrypted here as it streams). Returns the response, its
-// body as a stream of whole events; `.capture` holds what verification needs.
+// whole, never as a held thread, and decrypted here as it streams; `meta.toolText` writes a Code
+// Mode step's tools into the encrypted text). Returns the response, its body as a stream of whole
+// events; `.capture` holds what verification needs.
 async function sendChatStream(endpoint, init, body, threadKey, meta) {
     const loggedIn = typeof isLoggedIn !== 'undefined' && isLoggedIn;
     const out = Object.assign({}, body);
     if (loggedIn && body.stream) out.background = true;
     const encrypted = Boolean(loggedIn && meta && meta.encrypted);
+    const convId = (meta && meta.convId) || (init && init.chatId) || (typeof currentConversationId !== 'undefined' ? currentConversationId : null);
+    const isTemp = Boolean((meta && meta.temporary) || (convId && String(convId).startsWith('temp-')));
     let sealed = null;
     let response;
     if (encrypted) {
-        // Throws, before anything is sent, if the enclave's attestation doesn't verify.
-        sealed = await sealChatRequest(out);
-        response = await fetch(endpoint, Object.assign({}, init, {
-            headers: Object.assign({}, init.headers, sealed.headers),
-            body: sealed.body,
-        }));
+        // On a private session: attestation, request and receipt all on this chat's session.
+        const chat = convId || 'default';
+        const statesLimit = onPrivateSession(endpoint);
+        for (let tries = 0; ; tries++) {
+            // Throws, before anything is sent, if the enclave's attestation doesn't verify.
+            sealed = await sealChatRequest(out, { toolText: meta.toolText, chat, statesLimit });
+            response = await chatFetch(endpoint, Object.assign({}, init, {
+                headers: Object.assign({}, init.headers, sealed.headers),
+                body: sealed.body,
+            }), { chat });
+            // The session's output limit is lower than the one stated: sealed again within it.
+            const limit = statesLimit && tries === 0 ? await refusedOutputLimit(response) : null;
+            if (!limit) break;
+            teeOutputLimits.set(body.model, limit);
+        }
     } else {
-        response = await postChatThread(endpoint, init, out, threadKey);
+        const scopedKey = convId ? (threadKey + ':' + convId) : threadKey;
+        const threadInit = convId ? Object.assign({}, init, { chatId: convId }) : init;
+        response = await postChatThread(endpoint, threadInit, out, scopedKey);
     }
     if (!response.ok || !response.body) return response;
     const replyId = response.headers.get(REPLY_HEADER);
-    const convId = typeof currentConversationId !== 'undefined' ? currentConversationId : null;
     const capture = sealed ? teeCaptureFor(response, body.model, sealed.saved) : null;
     if (replyId) {
-        if (meta && meta.kind && convId) {
+        if (meta && meta.kind && convId && !isTemp) {
             setPendingReply(convId, { replyId, kind: meta.kind, model: body.model, encrypted: sealed ? sealed.saved : undefined, at: Date.now() });
         }
         if (init.signal) {
@@ -257,7 +270,7 @@ async function sendChatStream(endpoint, init, body, threadKey, meta) {
 async function followReply(pending, signal) {
     const res = await chatFetch(getConfig().api.baseUrl + '/web/replies/' + encodeURIComponent(pending.replyId) + '?after=0', {
         credentials: 'same-origin', signal,
-    });
+    }, pending && pending.convId ? { chat: pending.convId } : undefined);
     if (!res.ok || !res.body) return res;
     const capture = pending.encrypted ? teeCaptureFor(res, pending.model, pending.encrypted) : null;
     // An encrypted reply is read with the key this browser kept for it.
@@ -277,10 +290,7 @@ async function followReply(pending, signal) {
     });
 }
 
-// ---- picking a reply up again after the page closed --------------------------------------
-
-// Set while a Code Mode step is being taken from a held reply instead of asked for again.
-let codeStepResume = null;
+// ---- picking replies up again after the page closed --------------------------------------
 
 async function waitFor(test, ms) {
     const deadline = Date.now() + ms;
@@ -288,42 +298,156 @@ async function waitFor(test, ms) {
     return test();
 }
 
-// The open chat had an answer running when the page last closed: finish it.
-async function resumePendingReply() {
+// Build a detached DOM snapshot of a saved chat so a pending background reply can finish off-screen.
+function buildDetachedRun(conv, pending) {
+    const frag = document.createDocumentFragment();
+    const msgs = JSON.parse(JSON.stringify(conv.messages || []));
+    let lastAssistantEl = null;
+    const convModel = pending.model || conv.model || '';
+    const fallbackLabel = convModel.includes('/') ? convModel.split('/').pop() : convModel;
+    msgs.forEach((msg, idx) => {
+        const isUser = msg.role === 'user';
+        const content = typeof msg.display === 'string'
+            ? msg.display
+            : (typeof msg.content === 'string'
+                ? msg.content
+                : (Array.isArray(msg.content) ? (msg.content.find((p) => p && p.type === 'text')?.text || '') : ''));
+        if (isUser) {
+            const uid = addResponse(true, content, null, undefined, msg.files, frag);
+            const bubble = frag.querySelector('#' + CSS.escape(uid))?.closest('.message');
+            if (bubble) bubble.dataset.msgIdx = String(idx);
+        } else {
+            const uid = addResponse(false, null, null, msg.modelLabel || fallbackLabel, undefined, frag);
+            const el = frag.querySelector('#' + CSS.escape(uid));
+            if (el) {
+                rawContentStore[uid] = content;
+                if (Array.isArray(msg.work) && typeof renderSavedCodeTurn === 'function') {
+                    renderSavedCodeTurn(el, msg);
+                    answerTextStore[uid] = typeof msg.content === 'string' ? msg.content : '';
+                } else {
+                    if (typeof setWebSearchRegistry === 'function') setWebSearchRegistry(msg.searches);
+                    renderMarkdownIntoElement(el, content);
+                }
+                const bubble = el.closest('.message');
+                if (bubble) bubble.dataset.msgIdx = String(idx);
+                lastAssistantEl = el;
+            }
+        }
+    });
+    return {
+        run: {
+            convId: conv.id,
+            temporary: false,
+            messages: msgs,
+            compaction: conv.compaction || null,
+            toolTag: conv.toolTag || null,
+            settings: conv.settings ? Object.assign({}, conv.settings) : {},
+            model: convModel,
+            isLocal: false,
+            localModel: null,
+            encrypted: Boolean(pending.encrypted),
+            abortController: new AbortController(),
+            detachedDom: frag,
+            waiting: false,
+            stepResume: pending.kind === 'code' ? pending : null,
+            createdAt: conv.createdAt || Date.now(),
+        },
+        lastAssistantEl,
+    };
+}
+
+// Finish a held reply for `explicitConvId` (or the open chat). Runs attached when it's currently
+// visible, or off-screen in `activeRuns` when another chat is open.
+async function resumePendingReply(explicitConvId) {
     const loggedIn = typeof isLoggedIn !== 'undefined' && isLoggedIn;
-    if (!loggedIn || isGeneratingResponse || !currentConversationId) return;
-    const convId = currentConversationId;
+    const convId = explicitConvId || (typeof currentConversationId !== 'undefined' ? currentConversationId : null);
+    if (!loggedIn || !convId || activeRuns.has(convId)) return;
     const pending = pendingReplyFor(convId);
     if (!pending) return;
     pending.convId = convId;
-    const last = messages[messages.length - 1];
-    // The models list decides what can be chosen; Code Mode needs its settings too.
     await waitFor(() => typeof _allModels !== 'undefined' && _allModels.length > 0, 10000);
-    if (currentConversationId !== convId || isGeneratingResponse) return;
-    if (modelSelect.querySelector(`option[value="${CSS.escape(pending.model)}"]:not(:disabled)`)) {
-        modelSelect.value = pending.model;
-        modelSelect.dispatchEvent(new Event('change'));
+    if (activeRuns.has(convId)) return;
+
+    const isOpen = convId === currentConversationId;
+    if (isOpen) {
+        const last = messages[messages.length - 1];
+        if (pending.kind === 'code') {
+            await waitFor(() => typeof codeServer !== 'undefined' && codeServer, 10000);
+            if (activeRuns.has(convId)) return;
+            if (currentConversationId !== convId) return resumePendingReply(convId);
+            const responseElement = last && last.role === 'assistant' && last.interrupted
+                ? lastAssistantElement()
+                : null;
+            if (!responseElement || !codeModeActive()) {
+                clearPendingReply(convId, pending.replyId);
+                return;
+            }
+            const run = {
+                convId,
+                temporary: false,
+                messages,
+                compaction: conversationCompaction,
+                toolTag: conversationToolTag,
+                settings: Object.assign({}, chatSettings),
+                model: pending.model || modelSelect.value,
+                isLocal: false,
+                localModel: null,
+                encrypted: Boolean(pending.encrypted),
+                abortController: new AbortController(),
+                detachedDom: document.createDocumentFragment(),
+                waiting: false,
+                stepResume: pending,
+                createdAt: Date.now(),
+            };
+            await continueCodeTurn(responseElement, run);
+            return;
+        }
+        if (pending.kind === 'chat' && last && last.role === 'user') {
+            await resumeChatReply(pending);
+            return;
+        }
+        clearPendingReply(convId, pending.replyId);
+        return;
     }
+
+    // Background resume for a non-open conversation.
+    const conv = chatStore.get(convId);
+    if (!conv || !Array.isArray(conv.messages) || conv.messages.length === 0) {
+        clearPendingReply(convId, pending.replyId);
+        return;
+    }
+    const last = conv.messages[conv.messages.length - 1];
     if (pending.kind === 'code') {
         await waitFor(() => typeof codeServer !== 'undefined' && codeServer, 10000);
-        if (currentConversationId !== convId || isGeneratingResponse) return;
-        const responseElement = last && last.role === 'assistant' && last.interrupted
-            ? lastAssistantElement()
-            : null;
-        if (!responseElement || !codeModeActive()) {
+        if (activeRuns.has(convId)) return;
+        if (currentConversationId === convId) return resumePendingReply(convId);
+        if (!last || last.role !== 'assistant' || !last.interrupted) {
             clearPendingReply(convId, pending.replyId);
             return;
         }
-        codeStepResume = pending;
-        await continueCodeTurn(responseElement);
-        codeStepResume = null;
+        const { run, lastAssistantEl } = buildDetachedRun(conv, pending);
+        if (!lastAssistantEl || !(typeof codeModeAvailable === 'function' && codeModeAvailable() && codeServer && (codeOn() || toolsOn()))) {
+            clearPendingReply(convId, pending.replyId);
+            return;
+        }
+        await continueCodeTurn(lastAssistantEl, run);
         return;
     }
     if (pending.kind === 'chat' && last && last.role === 'user') {
-        await resumeChatReply(pending);
+        const { run } = buildDetachedRun(conv, pending);
+        await resumeChatReply(pending, run);
         return;
     }
     clearPendingReply(convId, pending.replyId);
+}
+
+// Resume every server-held pending reply across all conversations concurrently.
+function resumeAllPendingReplies() {
+    const loggedIn = typeof isLoggedIn !== 'undefined' && isLoggedIn;
+    if (!loggedIn) return;
+    for (const convId of Object.keys(pendingReplies())) {
+        if (!activeRuns.has(convId)) resumePendingReply(convId);
+    }
 }
 
 function lastAssistantElement() {
@@ -334,8 +458,8 @@ function lastAssistantElement() {
 }
 
 window.addEventListener('online', () => {
-    if (typeof resumePendingReply === 'function') resumePendingReply();
+    if (typeof resumeAllPendingReplies === 'function') resumeAllPendingReplies();
 });
 document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && typeof resumePendingReply === 'function') resumePendingReply();
+    if (document.visibilityState === 'visible' && typeof resumeAllPendingReplies === 'function') resumeAllPendingReplies();
 });

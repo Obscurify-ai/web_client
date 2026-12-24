@@ -39,6 +39,7 @@
     var ORDERS_KEY = 'obscurify_voucher_orders';
     var VOUCHERS_KEY = 'obscurify_vouchers';
     var BATCHES_KEY = 'obscurify_voucher_batches';
+    var CARD_RETURN_KEY = 'obscurify_card_return';
     var MIN_DELAY_MS = 5 * 60 * 1000;
     var MAX_DELAY_MS = 60 * 60 * 1000;
     var POLL_MS = 10 * 1000;
@@ -60,15 +61,18 @@
     var TOP_UP_POLL_MS = 15 * 1000;
     var BLIND_CONFIRM = 'Blind voucher: keep this page open until the credit is on your balance, ' +
         'about 20 minutes for the payment to confirm and then up to an hour. ' +
-        'If you close the tab or the browser before then, the money is lost and we cannot get it back.\n\nContinue?';
+        'If you close the tab or the browser before then, the credit is lost and we cannot get it back.\n\nContinue?';
 
+    var quarterlyOffer = null;
+    var quarterlyOfferPromise = null;
+    var checkoutRequest = 0;
+    var explicitTerm = null;
     var state = {
         blind: false,
         topUps: [],
         topUpsLoaded: false,
         creditedSeen: null,
         topUpTimer: null,
-        cardIsTopUp: false,
         method: 'card',
         crypto: 'XMR',
         network: null,
@@ -93,7 +97,14 @@
         collecting: {},
     };
 
-    function el(id) { return document.getElementById(id); }
+    // A part of the panel this page doesn't have (the chat's pop-up has no plan list) is a loose
+    // element that nothing shows, so the same code runs on both pages.
+    function el(id) { return document.getElementById(id) || document.createElement('div'); }
+
+    // Money landed: whoever hosts the panel (the chat's pop-up) hears of it.
+    function credited(cents) {
+        document.dispatchEvent(new CustomEvent('obscurify:credit-added', { detail: { cents: cents } }));
+    }
 
     function load(key, fallback) {
         try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; }
@@ -190,7 +201,7 @@
 
     // ---------- Choosing what to buy: credit or a plan ----------
 
-    var PLAN_TERMS = { monthly: 'a month', annual: '12 months' };
+    var PLAN_TERMS = { monthly: 'a month', quarterly: '3 months', annual: '1 year' };
 
     // The plan's row in the plan list holds its name and prices.
     function planPill(plan) {
@@ -198,14 +209,15 @@
     }
 
     // Choose credit (plan null) or a plan and how long to prepay it.
-    function selectPlan(plan, billing) {
+    function selectPlan(plan, billing, pendingCents) {
         state.plan = plan || null;
         if (billing) state.billing = billing;
-        // A plan without a yearly price is paid a month at a time.
         var chosen = state.plan && planPill(state.plan);
         var year = chosen ? parseInt(chosen.getAttribute('data-year'), 10) || 0 : 0;
-        var month = chosen ? parseInt(chosen.getAttribute('data-month'), 10) : 0;
-        if (chosen && !year) state.billing = 'monthly';
+        var month = chosen ? Number(chosen.getAttribute('data-month')) : 0;
+        var quote = quarterlyOffer && quarterlyOffer.arm && quarterlyOffer[plan + '_cents'];
+        var quarter = (pendingCents || quote) || 0;
+        if ((state.billing === 'quarterly' && !quarter) || (state.billing === 'annual' && !year)) state.billing = 'monthly';
         document.querySelectorAll('#voucherPlanTerm .pill').forEach(function (pill) {
             var on = pill.getAttribute('data-billing') === state.billing;
             pill.classList.toggle('active', on);
@@ -217,11 +229,16 @@
         el('planPayment').hidden = !buying;
         el('creditIntro').hidden = buying;
         el('addCreditsBtn').hidden = !buying;
-        el('voucherPlanTerm').hidden = !buying || !year;
+        el('voucherPlanTerm').hidden = !buying || (!year && !quarter);
+        var annualButton = document.querySelector('#voucherPlanTerm [data-billing="annual"]');
+        if (annualButton) annualButton.hidden = !year;
+        var quarterButton = document.querySelector('#voucherPlanTerm [data-billing="quarterly"]');
+        if (quarterButton) quarterButton.hidden = !quarter;
         if (year) {
             var free = month ? (month * 12 - year) / month : 0;
-            document.querySelector('#voucherPlanTerm .pill[data-billing="annual"]').textContent = '12 months' +
-                (free <= 0 ? '' : free % 1 === 0 ? ': ' + free + ' free' : ': save ' + Math.round(100 * (1 - year / (month * 12))) + '%');
+            document.querySelector('#voucherPlanTerm .pill[data-billing="annual"]').textContent = '1 year' +
+                (free <= 0 ? '' : free % 1 === 0 ? ' · ' + free + ' month' + (free === 1 ? '' : 's') + ' free'
+                : ' · save ' + Math.round(100 * (1 - year / (month * 12))) + '%');
         }
         el('voucherAmountBlock').hidden = buying;
         // A plan belongs to this account, so it can't be paid blind.
@@ -233,13 +250,31 @@
             el('planPayTitle').textContent = 'Pay for ' + planName(state.plan);
             var summary = el('voucherPlanSummary');
             var pill = planPill(state.plan);
-            var cents = parseInt(pill.getAttribute(
-                state.billing === 'annual' ? 'data-year' : 'data-month'), 10);
+            var cents = state.billing === 'quarterly' ? quarter : state.billing === 'annual' ? year : month;
             var onPaidPlan = typeof currentTier !== 'undefined' && currentTier && currentTier !== 'pay_as_you_go';
-            summary.textContent = pill.getAttribute('data-name') + ' for ' + PLAN_TERMS[state.billing] + ': ' +
+            if (state.billing === 'quarterly') {
+                // The term starts on confirmation. Clamp the day in UTC just like the billing calendar.
+                var now = new Date();
+                var end = new Date(now);
+                end.setUTCMonth(now.getUTCMonth() + 4, 0);
+                end.setUTCDate(Math.min(now.getUTCDate(), end.getUTCDate()));
+                summary.textContent = dollars(cents) + ' today for 3 months of ' + planName(plan)
+                    + '. Save ' + dollars(3 * month - cents) + '. Credits reset monthly. If payment confirms now, '
+                    + 'your plan renews on ' + end.toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'})
+                    + ' at ' + dollars(month) + '/month from your balance. If it runs short, you switch to Pay As You Go. '
+                    + 'Optional Card Auto-Refill is available on your account after checkout.';
+                var terms = document.createElement('details');
+                var title = document.createElement('summary');
+                title.textContent = 'What if I leave early?';
+                title.style.cursor = 'pointer';
+                terms.append(title, 'Each month started costs ' + dollars(month)
+                    + ' up to the amount you paid. Any remainder goes back to your account balance.');
+                summary.appendChild(terms);
+            } else summary.textContent = pill.getAttribute('data-name') + ' for ' + PLAN_TERMS[state.billing] + ': ' +
                 (onPaidPlan ? 'up to ' : '') + dollars(cents) +
                 (onPaidPlan ? ', less what your plan has already paid this month. ' : '. ') +
-                'It switches on as soon as the payment confirms. Anything already on your balance stays there.';
+                'It switches on as soon as the payment confirms, then renews monthly at ' + dollars(month) +
+                '/month from your balance (or switches to Pay As You Go if short). Optional Card Auto-Refill is available after checkout.';
         }
         // Paying for a plan starts with each tap: no button.
         el('buyVoucherBtn').hidden = buying;
@@ -249,6 +284,7 @@
 
     // Back to adding credit: the plan's payment leaves the screen.
     function closePlan() {
+        checkoutRequest++;
         state.autoPay = false;
         dropPayment();
         selectPlan(null);
@@ -259,13 +295,10 @@
     function payForPlan(plan, billing, pay) {
         state.autoPay = true;
         dropPayment();
+        selectMethod(pay === 'card' ? 'card' : 'crypto');
         selectPlan(plan, billing);
         var coin = document.querySelector('#voucherCryptoPills .pill[data-currency="' + pay + '"]') ? pay : 'XMR';
-        if (pay === 'card') selectMethod('card');
-        else {
-            selectMethod('crypto');
-            selectCrypto(coin);
-        }
+        if (pay !== 'card') selectCrypto(coin);
         buy();
     }
 
@@ -432,7 +465,6 @@
             render();
             startPolling();
             if (!current()) return;
-            state.cardIsTopUp = false;
             if (method === 'card') return showCardForm(order, current);
             showCryptoPayment(order.order_id);
         }).catch(function (error) {
@@ -440,6 +472,20 @@
         }).finally(function () {
             if (current()) btn.disabled = false;
         });
+    }
+
+    function loadQuarterlyOffer() {
+        if (quarterlyOffer) return Promise.resolve(quarterlyOffer);
+        if (!quarterlyOfferPromise) quarterlyOfferPromise = authFetch('/quarterly_offer', {
+            method: 'POST', headers: authHeaders()
+        }).then(readJson).then(function (offer) {
+            quarterlyOffer = offer;
+            return offer;
+        }).catch(function () {
+            quarterlyOffer = null;
+            return null;
+        });
+        return quarterlyOfferPromise;
     }
 
     // ---------- Top-ups (default): the server credits the account ----------
@@ -484,8 +530,11 @@
         setStatus('Setting up the payment…');
         openTopUp(orderBody(method, cents)).then(function (order) {
             if (!current()) return;
+            if (state.billing === 'quarterly' && state.plan && (!order.plan || order.billing !== 'quarterly'
+                || !quarterlyOffer || order.amount_cents !== quarterlyOffer[state.plan + '_cents'])) {
+                throw new Error('The plan price changed. Reload this page to see the current price.');
+            }
             if (method === 'card') {
-                state.cardIsTopUp = true;
                 return showCardForm(order, current);
             }
             renderAddresses(order.addresses, order.amounts, order.amount_cents, order.network, order.accepts);
@@ -531,6 +580,7 @@
                 if (state.cardIsTopUp || (paid && paid.credited_cents >= (paid.amount_cents || 1))) clearPayment();
                 // A plan paid for by a shown payment says so itself, below.
                 setGoodStatus(dollars(total - state.creditedSeen) + ' added to your balance.');
+                credited(total - state.creditedSeen);
                 if (typeof fetchAccountBalance === 'function') fetchAccountBalance();
                 if (typeof window.refreshTransactions === 'function') window.refreshTransactions();
             }
@@ -622,30 +672,55 @@
 
     function payCard() {
         var btn = el('payVoucherBtn');
+        var orderId = state.cardOrderId;
         btn.disabled = true;
         btn.textContent = 'Processing…';
+        sessionStorage.setItem(CARD_RETURN_KEY, orderId);
         state.stripe.confirmPayment({
             elements: state.elements,
             confirmParams: { return_url: window.location.origin + '/account' },
             redirect: 'if_required',
         }).then(function (result) {
+            sessionStorage.removeItem(CARD_RETURN_KEY);
             if (result.error) {
                 setStatus(result.error.message, true);
                 btn.disabled = false;
                 btn.textContent = 'Try Again';
                 return;
             }
+            return finishCardPayment(orderId);
+        }).catch(function () {
+            sessionStorage.removeItem(CARD_RETURN_KEY);
+            setStatus('Could not verify the card payment yet. Check your balance before trying again.', true);
+        });
+    }
+
+    function finishCardPayment(orderId) {
+        setStatus('Checking card payment…');
+        return anonFetch('/vouchers/orders/' + encodeURIComponent(orderId)).then(function (order) {
             clearPayment();
             state.planOrders = {};
-            if (state.cardIsTopUp) {
-                setGoodStatus(state.plan
-                    ? 'Payment received. Switching ' + planName(state.plan) + ' on…'
-                    : 'Payment received. Adding it to your balance…');
+            if (order.status === 'expired') {
+                removeOrderRecord(orderId);
+                setStatus(order.rejection_reason === 'uk_payment'
+                    ? 'Payment declined. UK-issued cards and UK billing addresses cannot be accepted.'
+                    : 'This card payment could not be completed. Start a new payment to try again.', true);
+                render();
+                return;
+            }
+            if (order.to_account) {
+                if (order.funded_cents > 0) {
+                    setGoodStatus(state.plan
+                        ? 'Payment received. Switching ' + planName(state.plan) + ' on…'
+                        : 'Payment received. Adding it to your balance…');
+                }
                 refreshTopUps().then(startTopUpPolling);
                 return;
             }
-            setGoodStatus('Payment received. Keep this page open until it is on your balance.');
-            pollOrders([state.cardOrderId]);
+            if (order.funded_cents > 0) {
+                setGoodStatus('Payment received. Keep this page open until it is on your balance.');
+            }
+            pollOrders([orderId]);
             startPolling();
         });
     }
@@ -656,7 +731,7 @@
         if (!order || !order.addresses) return;
         renderAddresses(order.addresses, order.coinAmounts, order.amountCents, order.network, order.accepts);
         showingPayment(orderId);
-        setStatus('Blind voucher: keep this page open until the credit is on your balance. Closing it loses the money.', true);
+        setStatus('Blind voucher: keep this page open until the credit is on your balance. Closing it loses the credit.', true);
     }
 
     function renderAddresses(addresses, coinAmounts, amountCents, network, accepts) {
@@ -850,7 +925,7 @@
                         expired: status.status === 'expired',
                     });
                     if (status.confirming && state.shown === order.orderId) {
-                        setGoodStatus('Payment seen. Keep this page open until it is on your balance. Closing it loses the money.');
+                        setGoodStatus('Payment seen. Keep this page open until it is on your balance. Closing it loses the credit.');
                     }
                     if (batches[order.orderId] || status.available_cents > 0) {
                         return collect(order, status.available_cents);
@@ -903,6 +978,7 @@
                 setStatus('$' + credited.toFixed(2) + ' added to your balance, and every model is open until ' + new Date(proUntil).toLocaleDateString() + '.');
                 if (typeof window.fetchAccountTier === 'function') window.fetchAccountTier();
             } else if (credited > 0) setStatus('$' + credited.toFixed(2) + ' added to your balance.');
+            if (credited > 0) document.dispatchEvent(new CustomEvent('obscurify:credit-added', { detail: { cents: Math.round(credited * 100) } }));
             else if (walletOnly) setStatus('That voucher holds money from private chats. On your plans it pays for private chats only, so it can\'t go on your balance.', true);
             else if (already) setStatus('That voucher was already used.', true);
             else if (invalid) setStatus('That is not a valid voucher.', true);
@@ -984,7 +1060,8 @@
                     state.paySeq++;
                     if (t.plan) {
                         state.autoPay = true;
-                        selectPlan(t.plan, t.billing);
+                        selectMethod(t.payment_method === 'card' ? 'card' : 'crypto');
+                        selectPlan(t.plan, t.billing, t.billing === 'quarterly' ? t.amount_cents : null);
                     }
                     el('buyVoucherBtn').disabled = false;
                     setStatus('');
@@ -1034,7 +1111,7 @@
             var codes = items.map(function (v) { return v.code; });
             list.appendChild(row(
                 dollars(total) + ' received',
-                'Goes on your balance within the hour. Keep this page open: closing it loses the money unless you copy the codes.',
+                'Goes on your balance within the hour. Keep this page open: closing it loses the credit unless you copy the codes.',
                 [
                     button('Add Now', function () {
                         if (confirm('Add it now? Adding right away makes it easier to match to your payment.')) {
@@ -1051,17 +1128,49 @@
         });
     }
 
-    // The plan list sends people here when their balance doesn't cover a plan.
+    // Assignment occurs at the first eligible plan checkout (card or crypto).
+    // Never change a period explicitly selected by the buyer.
+    async function enterPlan(plan, billing, pay) {
+        var request = ++checkoutRequest;
+        var offer = null;
+        if (isLoggedIn && (plan === 'casual' || plan === 'pro') && !billing && !explicitTerm) {
+            offer = await loadQuarterlyOffer();
+        }
+        if (request !== checkoutRequest) return false;
+        var term = billing || explicitTerm || (offer && offer.arm) || 'monthly';
+        payForPlan(plan, term, pay);
+        return true;
+    }
+
     window.ObscurifyCheckout = {
-        choosePlan: function (plan, billing, pay) {
-            if (!planPill(plan)) return;
-            payForPlan(plan, billing || 'monthly', pay || 'XMR');
-            el('planPayment').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        choosePlan: async function (plan, billing, pay) {
+            if (planPill(plan) && await enterPlan(plan, billing, pay || 'card')) {
+                el('planPayment').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        },
+        prefillTopUp: function (amountUsd) {
+            if (state.plan) closePlan();
+            else dropPayment();
+            var value = Number(amountUsd || 0);
+            if (value > 0) {
+                var min = state.method === 'card' ? 5 : 1;
+                var filled = Math.max(min, Math.ceil(value * 100) / 100);
+                el('voucherAmountInput').value = (filled % 1 === 0) ? String(filled) : filled.toFixed(2);
+                if (state.method === 'card' && value < 5) {
+                    setStatus('Card payments start at $5; switch to Crypto for exact smaller amounts.');
+                } else {
+                    setStatus('');
+                }
+            }
+            el('voucherSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            el('voucherAmountInput').focus();
         },
     };
 
-    document.addEventListener('DOMContentLoaded', function () {
-        if (!el('voucherSection')) return;
+    var started = false;
+    function start() {
+        if (started || !document.getElementById('voucherSection')) return;
+        started = true;
 
         // Orders from the fixed-amount design had no address list kept the
         // same way; drop anything this version can't read.
@@ -1081,14 +1190,16 @@
         document.querySelectorAll('#voucherPlanTerm .pill').forEach(function (pill) {
             pill.addEventListener('click', function () {
                 var billing = pill.getAttribute('data-billing');
+                explicitTerm = billing;
                 selectPlan(state.plan, billing);
-                if (typeof setPlanBilling === 'function') setPlanBilling(billing);
+                if (typeof setPlanBilling === 'function') setPlanBilling(billing === 'annual' ? 'annual' : 'monthly');
                 payAgain();
             });
         });
         // Monthly or Yearly above the plan list, while a plan is being paid for.
         [['billingMonthly', 'monthly'], ['billingAnnual', 'annual']].forEach(function (b) {
             if (el(b[0])) el(b[0]).addEventListener('click', function () {
+                explicitTerm = b[1];
                 if (!state.plan || state.billing === b[1]) return;
                 selectPlan(state.plan, b[1]);
                 payAgain();
@@ -1100,8 +1211,14 @@
             closePlan();
             el('voucherSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
-        el('voucherMethodCard').addEventListener('click', function () { selectMethod('card'); payAgain(); });
-        el('voucherMethodCrypto').addEventListener('click', function () { selectMethod('crypto'); payAgain(); });
+        el('voucherMethodCard').addEventListener('click', function () {
+            selectMethod('card');
+            if (state.plan) enterPlan(state.plan, state.billing === 'annual' ? 'annual' : null, 'card');
+        });
+        el('voucherMethodCrypto').addEventListener('click', function () {
+            selectMethod('crypto');
+            if (state.plan) enterPlan(state.plan, state.billing === 'annual' ? 'annual' : null, state.crypto);
+        });
         el('buyVoucherBtn').addEventListener('click', buy);
         el('voucherBlindToggle').addEventListener('change', function () { selectBlind(this.checked); });
         el('redeemCodeBtn').addEventListener('click', function () {
@@ -1117,9 +1234,25 @@
         selectPlan(null);
         // The chat's plan picker, and /pricing's plan buttons after sign-up, link here with the plan chosen.
         var params = new URLSearchParams(window.location.search);
+        if (params.has('payment_intent') && params.has('redirect_status')) {
+            var cardOrder = sessionStorage.getItem(CARD_RETURN_KEY);
+            sessionStorage.removeItem(CARD_RETURN_KEY);
+            ['payment_intent', 'payment_intent_client_secret', 'redirect_status'].forEach(function (key) {
+                params.delete(key);
+            });
+            var query = params.toString();
+            history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + location.hash);
+            if (cardOrder) {
+                finishCardPayment(cardOrder).catch(function () {
+                    setStatus('Could not verify the card payment yet. Check your balance before trying again.', true);
+                });
+            }
+        }
         var wanted = params.get('plan');
         if (['casual', 'pro', 'dev', 'max'].indexOf(wanted) !== -1 && planPill(wanted)) {
-            payForPlan(wanted, params.get('billing') === 'annual' ? 'annual' : 'monthly', params.get('pay') || 'XMR');
+            var requested = params.get('billing');
+            explicitTerm = ['annual', 'monthly'].includes(requested) ? requested : null;
+            var entering = enterPlan(wanted, explicitTerm, params.get('pay') || 'card');
             params.delete('plan');
             params.delete('billing');
             params.delete('pay');
@@ -1132,7 +1265,10 @@
             });
             var show = function () { if (!moved) el('planPayment').scrollIntoView({ block: 'start' }); };
             var settle = function () { show(); setTimeout(show, 400); setTimeout(show, 1200); };
-            if (document.readyState === 'complete') settle(); else window.addEventListener('load', settle);
+            entering.then(function (opened) {
+                if (!opened) return;
+                if (document.readyState === 'complete') settle(); else window.addEventListener('load', settle);
+            });
         }
         render();
         refreshTopUps().then(function () {
@@ -1160,5 +1296,9 @@
             event.preventDefault();
             event.returnValue = '';
         });
-    });
+    }
+    // The chat starts it when its pop-up first opens (the panel is there, the page has long loaded).
+    window.ObscurifyCheckout.start = start;
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else if (document.getElementById('voucherSection') && !document.getElementById('topup-modal')) start();
 })();

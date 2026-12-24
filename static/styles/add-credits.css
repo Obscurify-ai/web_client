@@ -1,0 +1,322 @@
+/* The Add Credits panel (templates/partials/add_credits.html): on the account page and in the chat's out-of-credit pop-up. */
+.notice-box {
+        padding: 14px 16px;
+        border-radius: 10px;
+        background: rgba(0, 217, 126, 0.08);
+        border: 1px solid rgba(0, 217, 126, 0.3);
+        margin-bottom: 16px;
+    }
+.voucher-explainer {
+        color: #aaa;
+        font-size: 0.88rem;
+        line-height: 1.5;
+        margin: 0 0 16px 0;
+    }
+/* The payment panel sits under Add Credits, or under the plan being paid for. */
+    #payPanel [hidden], #planPayment [hidden], #planPayment[hidden], #addCreditsBtn[hidden], #creditIntro[hidden] {
+        display: none !important;
+    }
+.pay-label {
+        color: #888;
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin: 0 0 8px 0;
+    }
+#planPayment {
+        margin-top: 16px;
+        padding: 18px 16px;
+        border: 1px solid var(--accent-color);
+        border-radius: 10px;
+    }
+#planPayment h4 {
+        color: #fff;
+        margin: 0 0 12px 0;
+        font-size: 1rem;
+    }
+.pay-other {
+        display: block;
+        width: 100%;
+        margin-top: 12px;
+        padding: 8px;
+        background: none;
+        border: 0;
+        color: #aaa;
+        font: inherit;
+        font-size: 0.88rem;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+.voucher-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        background: var(--bg-color);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        margin-bottom: 8px;
+    }
+.voucher-title {
+        color: #fff;
+        font-weight: 600;
+    }
+.voucher-detail {
+        color: #888;
+        font-size: 0.82rem;
+        margin-top: 2px;
+    }
+.voucher-actions {
+        display: flex;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+.voucher-btn {
+        padding: 6px 12px;
+        font-size: 0.8rem;
+    }
+#voucherSection .crypto-currency-pills,
+    #planPayment .crypto-currency-pills {
+        flex-wrap: wrap;
+    }
+/* Network under ETH/USDC/USDT: a quieter second row */
+    #voucherCryptoPills .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+    }
+#payPanel .network-pills {
+        margin-top: -6px;
+    }
+#payPanel .network-pills .pill {
+        padding: 5px 12px;
+        font-size: 0.8rem;
+    }
+.deposit-address .network-note {
+        color: #888;
+        font-size: 0.78rem;
+        margin-top: 4px;
+    }
+.blind-toggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #ccc;
+        font-size: 0.88rem;
+        margin: 4px 0 8px 0;
+        cursor: pointer;
+    }
+.blind-toggle input {
+        width: 18px;
+        height: 18px;
+        accent-color: #f59e0b;
+        margin: 0;
+    }
+.blind-warning {
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: rgba(239, 68, 68, 0.1);
+        border: 1px solid rgba(239, 68, 68, 0.55);
+        color: #fecaca;
+        font-size: 0.88rem;
+        line-height: 1.5;
+        margin-bottom: 8px;
+    }
+.blind-warning strong {
+        display: block;
+        color: #fff;
+        margin-bottom: 4px;
+    }
+.blind-warning a {
+        color: var(--accent-color);
+    }
+.blind-warning[hidden] {
+        display: none;
+    }
+@media (max-width: 560px) {
+
+        .voucher-item {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+
+        .voucher-actions {
+            width: 100%;
+        }
+
+
+        .voucher-actions .voucher-btn {
+            flex: 1;
+        }
+
+
+        #voucherSection .token-input-group {
+            flex-direction: column;
+        }
+}
+.token-input-group {
+        display: flex;
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+.token-input-group input {
+        flex: 1;
+        padding: 12px 16px;
+        font-size: 1rem;
+        color: var(--text-color);
+        background-color: var(--bg-color);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        transition: border-color 0.2s, box-shadow 0.2s;
+    }
+.token-input-group input:focus {
+        outline: none;
+        border-color: var(--accent-color);
+    }
+.action-buttons {
+        display: flex;
+        gap: 12px;
+        margin-top: 20px;
+    }
+.action-buttons .btn {
+        flex: 1;
+        padding: 12px 16px;
+    }
+.deposit-section {
+        margin-top: 24px;
+    }
+/* Payment method toggle */
+    .payment-method-toggle {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 20px;
+    }
+.payment-method-toggle .method-btn {
+        flex: 1;
+        padding: 12px 16px;
+        background: var(--bg-color);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        color: #888;
+        font-size: 0.9rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s;
+        text-align: center;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+    }
+.payment-method-toggle .method-btn:hover {
+        border-color: var(--accent-color);
+        color: #ccc;
+    }
+.payment-method-toggle .method-btn.active {
+        border-color: var(--accent-color);
+        background: rgba(0, 217, 126, 0.1);
+        color: #fff;
+    }
+.payment-method-toggle .method-btn svg {
+        flex-shrink: 0;
+    }
+/* Crypto currency pills */
+    .crypto-currency-pills {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+.crypto-currency-pills .pill {
+        padding: 8px 16px;
+        background: var(--bg-color);
+        border: 1px solid var(--border-color);
+        border-radius: 20px;
+        color: #888;
+        font-size: 0.85rem;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+.crypto-currency-pills .pill:hover {
+        border-color: var(--accent-color);
+        color: #ccc;
+    }
+.crypto-currency-pills .pill.active {
+        border-color: var(--accent-color);
+        background: rgba(0, 217, 126, 0.1);
+        color: #fff;
+    }
+.deposit-addresses {
+        margin-top: 20px;
+    }
+.deposit-address {
+        background: var(--bg-color);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        padding: 16px;
+        margin-bottom: 12px;
+        cursor: pointer;
+        transition: all 0.2s;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
+.deposit-address:hover {
+        border-color: var(--accent-color);
+        background: rgba(0, 217, 126, 0.05);
+    }
+.deposit-address .address-info {
+        flex: 1;
+        min-width: 0;
+    }
+.deposit-address .currency {
+        color: var(--accent-secondary);
+        font-weight: 600;
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        margin-bottom: 8px;
+    }
+.deposit-address .address {
+        font-family: 'SF Mono', 'Monaco', 'Consolas', monospace;
+        font-size: 0.85rem;
+        word-break: break-all;
+        color: var(--text-color);
+    }
+.deposit-address .copy-hint {
+        color: #666;
+        font-size: 0.8rem;
+        margin-top: 8px;
+    }
+.deposit-address .qr-code {
+        flex-shrink: 0;
+        width: 200px;
+        height: 200px;
+    }
+.deposit-address .qr-code img {
+        width: 100%;
+        height: 100%;
+        display: block;
+        border-radius: 6px;
+    }
+@media (max-width: 600px) {
+
+        .deposit-address {
+            flex-direction: column-reverse;
+            text-align: center;
+        }
+
+
+        .deposit-address .qr-code {
+            width: 160px;
+            height: 160px;
+            margin: 0 auto;
+        }
+
+
+        .deposit-address .address-info {
+            width: 100%;
+        }
+}

@@ -19,7 +19,7 @@
     // keeps LIB_VERSION in step). /static is cached as immutable for 30 days, so each version needs
     // its own URLs: otherwise a browser can pair old cached WebAssembly with new JavaScript and fail
     // to read account codes.
-    const LIB_VERSION = '0.3.1';
+    const LIB_VERSION = '0.4.0';
     const LIB = '/static/vendor/unlinkable-inference/' + LIB_VERSION + '/';
     const PKG = LIB + 'index.js';
 
@@ -71,12 +71,48 @@
         return (await res.json()).token;
     }
 
+    // The account's balance and whether its API keys are in use (GET /get_user_balance). An
+    // account that uses its API keys keeps nothing ahead in this wallet (it takes $1 when a chat
+    // needs it), and what the wallet holds goes back to the balance when that is under $1, so
+    // the keys can spend it (contact obscurify:1284). Others keep $2 ahead, privately.
+    async function account() {
+        try {
+            const res = await fetch('/get_user_balance', { credentials: 'same-origin' });
+            return res.ok ? await res.json() : null;
+        } catch (_) { return null; }
+    }
+    const GIVE_BACK_UNDER = 1;
+    const REDEEM_BATCH = 20;
+
+    // Send voucher codes to /vouchers/redeem with the account's key; the codes it took.
+    async function redeem(codes) {
+        const key = await apiKey();
+        const taken = [];
+        for (let i = 0; i < codes.length; i += REDEEM_BATCH) {
+            const part = codes.slice(i, i + REDEEM_BATCH);
+            const res = await fetch('/vouchers/redeem', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+                body: JSON.stringify({ vouchers: part }),
+            });
+            if (!res.ok) break;
+            const data = await res.json();
+            (data.results || []).forEach((r, j) => { if (r.status === 'credited' || r.status === 'already_redeemed') taken.push(part[j]); });
+        }
+        return taken;
+    }
+
     function start() {
         if (!ready) {
             ready = (async () => {
                 if (!on()) return null;
-                const u = await load();
-                return u.connect({ seed: localStorage.getItem(SEED), apiKey, name: STATE, replyHeader: 'x-obscurify-reply' });
+                const [u, acct] = await Promise.all([load(), account()]);
+                const apiUser = !!(acct && acct.api_user);
+                const conn = await u.connect({ seed: localStorage.getItem(SEED), apiKey, name: STATE, replyHeader: 'x-obscurify-reply', keepCents: apiUser ? 0 : undefined });
+                if (apiUser && Number(acct.balance) < GIVE_BACK_UNDER) {
+                    await conn.giveBack(redeem).catch((e) => console.warn('private sessions: could not give the wallet back', e));
+                }
+                return conn;
             })().catch((e) => {
                 console.warn('private sessions: could not start', e);
                 ready = null; // tried again with the next message
@@ -88,9 +124,12 @@
     }
 
     window.PrivateSessions = {
-        // Chat requests it takes over (when on): the /web/* chat endpoints.
-        handles: (url) => on() && /\/web\/(chat|tools|replies|responses)\b/.test(String(url)),
-        async fetch(url, init) {
+        // Chat requests it takes over (when on): the /web/* chat endpoints, and an encrypted
+        // chat's attestation and receipts (/web/tee/*), so those go on its session too.
+        handles: (url) => on() && /\/web\/(chat|tools|replies|responses|tee)\b/.test(String(url)),
+        // `opts.chat`: the conversation whose session it goes on (default: the open one). An
+        // encrypted reply's attestation, request and receipt name the same one.
+        async fetch(url, init, opts) {
             const u = await start();
             if (!u) {
                 return / \(401\)/.test(startFailed)
@@ -101,7 +140,7 @@
             const headers = new Headers((init && init.headers) || {});
             headers.delete('X-CSRF-Token');
             const m = String(url).match(/\/web\/replies\/([^/?]+)/);
-            const chat = (init && init.chatId) || (typeof currentConversationId !== 'undefined' && currentConversationId) || 'default';
+            const chat = (opts && opts.chat) || (init && init.chatId) || (typeof currentConversationId !== 'undefined' && currentConversationId) || 'default';
             const onWait = init && init.silent ? () => {} : waiting;
             let res;
             try {
@@ -115,7 +154,9 @@
             // when last asked, so what is left is what this device holds. What the account said
             // then (a plan's weekly or 5-hour usage used up, and when it starts over) says why.
             const note = u.accountNote();
-            const noteText = note && /usage is used up/.test(note) ? note : null;
+            // Or that what is left on the account stays there for its API key (an account under $10
+            // keeps its last $1).
+            const noteText = note && /usage is used up|stays there for your API key/.test(note) ? note : null;
             if (!res) return refuse(402, noteText || 'Your balance and this month\'s free usage are used up, so nothing was sent. Add funds to keep chatting.');
             const held = await u.spending().then((s) => s.prepaid_millicents / 100000, () => 0);
             const cents = Math.floor(held * 100);
@@ -137,16 +178,28 @@
             const u = await ready;
             if (u) await u.moneyAdded().catch(() => {});
         },
-        // A reply in the current chat said it cost `usd`: the balance takes it off at once.
-        async noteCost(usd) {
+        // A reply in conversation `opts.chat` (default: the open chat) said it cost `usd`: the balance takes it off at once.
+        async noteCost(usd, opts) {
             if (!(usd > 0) || !on() || !ready) return;
             const u = await ready;
-            const chat = (typeof currentConversationId !== 'undefined' && currentConversationId) || 'default';
+            const chat = (opts && opts.chat) || (typeof currentConversationId !== 'undefined' && currentConversationId) || 'default';
             if (u) await u.noteCost(usd, { chat });
         },
         // What the wallet on this device holds and has spent, from what it keeps (no request
         // names a session): { spent: [{ at, millicents }], prepaid_millicents }, or null when
         // this device has no wallet. Read-only; starts nothing.
+        // The account page: when the account's API keys are in use and its balance is under $1,
+        // what this browser's wallet holds goes back to it (nothing shown; the page then shows
+        // the new balance). Without a running chat: from what the browser keeps.
+        async giveBackIfNeeded() {
+            const seed = localStorage.getItem(SEED);
+            if (!on() || !seed || !localStorage.getItem(STATE)) return false;
+            if (ready) return false; // the chat on this page does it when it starts
+            const acct = await account();
+            if (!acct || !acct.api_user || !(Number(acct.balance) < GIVE_BACK_UNDER)) return false;
+            const taken = await (await load()).giveBack({ seed, name: STATE, redeem }).catch(() => []);
+            return taken.length > 0;
+        },
         async spending() {
             const seed = localStorage.getItem(SEED);
             if (!seed || !localStorage.getItem(STATE)) return null;
@@ -187,6 +240,13 @@
         // Signing out: the wallet comes back from the number next time.
         // The seed for another number, stored nowhere (chat sync moves to it when the number changes).
         seedOf: async (number) => (await (await load()).keys(number)).seed,
+        // Switch only after signup succeeds. A refused signup must leave the
+        // existing account's wallet alone, and a new one must start empty.
+        startNewWallet(seed) {
+            this.forget();
+            localStorage.setItem(SEED, seed);
+            localStorage.setItem(KIND, 'code');
+        },
         forget() {
             localStorage.removeItem(SEED);
             localStorage.removeItem('obscurify_sync_seed'); // chat-sync.js

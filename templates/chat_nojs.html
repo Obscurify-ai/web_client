@@ -5,14 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark">
     {% include "agent_meta.html" %}
-    <meta name="description" content="Anonymous AI chat without JavaScript. Private AI with no logs, no tracking, no AI surveillance. Works with Tor. Local LLM support available.">
-    <meta name="keywords" content="anonymous ai, private ai, local llm, ai surveillance, anonymous chatgpt, private chatbot, no-logs ai, tor ai, ai vpn">
+    <meta name="description" content="Anonymous AI chat without JavaScript. Private AI with no chat logs, no tracking, no AI surveillance. Works with Tor. Local LLM support available.">
     <meta name="robots" content="noindex, follow">
     <title>Anonymous AI Chat (No-JS) - Obscurify.ai</title>
     <link rel="icon" href="/static/images/favicon.ico?v=2" sizes="any">
-    <link rel="stylesheet" href="/static/styles/common.css?v=13">
-    <link rel="stylesheet" href="/static/styles/chat.css?v=65">
-    <link rel="stylesheet" href="/static/styles/chat_nojs.css?v=2">
+    <link rel="stylesheet" href="/static/styles/common.css?v=15">
+    <link rel="stylesheet" href="/static/styles/chat.css?v=77">
+    <link rel="stylesheet" href="/static/styles/chat_nojs.css?v=5">
 </head>
 <body>
     <nav class="navbar">
@@ -95,10 +94,12 @@
 
     <div id="bottom-container">
         {% if let Some(error) = error_message %}
-        <div class="error-banner">{{ error }}</div>
+        <div class="error-banner">{{ error }}{% if top_up %} <a href="/account#voucherSection">Add credit</a>{% endif %}</div>
         {% endif %}
         <form method="POST" action="/nojs" enctype="multipart/form-data" autocomplete="on">
             <input type="hidden" name="message_history" value="{{ message_history }}">
+            <!-- Enter in a field submits the form's first button: make that Send, not New chat -->
+            <button type="submit" name="action" value="chat" class="nojs-default-submit" tabindex="-1" aria-hidden="true">Send</button>
 
             <div id="model-select-container">
                 <div class="model-selector">
@@ -118,9 +119,9 @@
                 <div class="api-key-input">
                     <label for="api-key">API Key:</label>
                     <input type="password" id="api-key" name="api_key" value="{{ api_key }}" placeholder="sk-obs1_..." autocomplete="current-password">
-                </div>
-                <div class="token-group">
-                    <button type="submit" name="action" value="clear" class="action-toggle nojs-icon" title="New conversation">&#x21bb;</button>
+                    {% if !chat_messages.is_empty() %}
+                    <button type="submit" name="action" value="clear" class="nojs-new-chat">New chat</button>
+                    {% endif %}
                 </div>
             </div>
 
@@ -130,15 +131,14 @@
                           rows="1"
                           autofocus>{{ previous_prompt }}</textarea>
 
-                <label class="image-upload-label nojs-icon nojs-icon-img" title="Attach image">
-                    &#x1f4ce;&#xfe0e;
+                <label class="image-upload-label nojs-attach" title="Attach image" aria-label="Attach image">
                     <input type="file"
                            name="images"
                            accept="image/png,image/jpeg,image/jpg,image/webp,image/gif"
                            multiple>
                 </label>
 
-                <button type="submit" name="action" value="chat" class="submit-btn-nojs nojs-icon" title="Send message">&#x27a4;</button>
+                <button type="submit" name="action" value="chat" class="submit-btn-nojs" title="Send message" aria-label="Send message"><span aria-hidden="true"></span></button>
             </div>
         </form>
     </div>

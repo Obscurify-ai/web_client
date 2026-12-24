@@ -4,6 +4,9 @@
 // builds the provider-filter + model-select dropdowns; keeps the prompt
 // placeholder in sync with the chosen model.
 
+const { extractProvider, modelProviders, modelMatchesQuery, newestFirst } =
+    typeof module !== 'undefined' && module.exports ? require('./model-catalog-search') : ModelCatalogSearch;
+
 async function fetchUncensoredModels(config) {
     try {
         const endpoint = config.api.uncensoredModelsEndpoint || "/uncensored_models";
@@ -17,9 +20,9 @@ async function fetchUncensoredModels(config) {
 }
 
 function isPaidModel(model) {
-    const promptPrice = Number(model?.pricing?.prompt || 0);
-    const completionPrice = Number(model?.pricing?.completion || 0);
-    return promptPrice > 0 || completionPrice > 0;
+    if (typeof model?.is_free === 'boolean') return !model.is_free;
+    return ['prompt', 'completion', 'request', 'image', 'audio', 'audio_output', 'image_output']
+        .some(key => Number(model?.pricing?.[key]) > 0);
 }
 
 function escapeRegexLiteral(value) {
@@ -79,8 +82,8 @@ let _allModels = [];
 let _modelRestrictions = {};
 const FAVORITE_MODELS_STORAGE_KEY = 'obscurify_favorite_models';
 const FAVORITE_MODELS_COOKIE_NAME = 'obscurify_favorite_models';
-const MAX_FAVORITE_MODELS = 20;
 const MAX_FAVORITE_MODEL_LENGTH = 200;
+const MAX_FAVORITE_COOKIE_BYTES = 3800;
 /// Pseudo-provider for the zero-priced models. Anonymous and free-tier callers
 /// land here by default, because most providers only hold models they cannot run.
 const FREE_CATEGORY = 'Free';
@@ -146,7 +149,8 @@ function isCheapModel(model) {
     const pricing = (model && model.pricing) || {};
     const prompt = Number(pricing.prompt) || 0;
     const completion = Number(pricing.completion) || 0;
-    return completion <= CHEAP_COMPLETION_PER_TOKEN && prompt <= CHEAP_PROMPT_PER_TOKEN;
+    return !Number(pricing.request) && (prompt > 0 || completion > 0)
+        && completion <= CHEAP_COMPLETION_PER_TOKEN && prompt <= CHEAP_PROMPT_PER_TOKEN;
 }
 
 /// Frontier/uncensored membership comes from the API pattern lists, filled in by
@@ -190,14 +194,7 @@ const CATEGORY_DEFINITIONS = [
         value: category,
         label: category,
         match: (model) => modelInCategory(model, category)
-    })),
-    {
-        // P2P sharing: answered by a volunteer's browser tab, which sees the
-        // text but not who sent it (src/services/p2p.rs).
-        value: 'P2P',
-        label: "P2P (shared from people's browsers)",
-        match: (model) => typeof model.id === 'string' && model.id.startsWith('p2p/')
-    }
+    }))
 ];
 
 function isCategoryFilter(value) {
@@ -228,7 +225,7 @@ function isModelLocked(model) {
     return Boolean(restriction) && restriction !== 'unavailable';
 }
 
-const RESTRICTION_LABELS = { login: 'Sign up', upgrade: 'Upgrade', unavailable: 'Unavailable', missing: 'No longer offered' };
+const RESTRICTION_LABELS = { login: 'Sign up', upgrade: 'Upgrade', unavailable: 'Unavailable', missing: 'Offline' };
 
 /// `available: false` in the model list: the supplier can't answer right now.
 function applyAvailability() {
@@ -298,18 +295,214 @@ function modelMatchesCategory(model, category, context) {
     return definition ? definition.match(model, ctx) : false;
 }
 
-function extractProvider(modelName) {
-    if (modelName.includes(': ')) {
-        return modelName.split(': ')[0];
-    }
-    return '';
+function slugNormalize(value) {
+    return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function stripProvider(modelName) {
-    if (modelName.includes(': ')) {
-        return modelName.split(': ').slice(1).join(': ');
+function hostMatchesParenItem(item, host) {
+    const a = String(item || '').trim();
+    const b = String(host || '').trim();
+    if (!a || !b) {
+        return false;
     }
-    return modelName;
+    if (a.toLowerCase() === b.toLowerCase()) {
+        return true;
+    }
+    const aSlug = slugNormalize(a);
+    const bSlug = slugNormalize(b);
+    if (aSlug && aSlug === bSlug) {
+        return true;
+    }
+    const words = b.split(/\s+/);
+    return a.length >= 4 && words.length >= 2 && words[0].toLowerCase() === a.toLowerCase();
+}
+
+function splitFlatTrailingParen(s) {
+    if (!s.endsWith(')')) {
+        return null;
+    }
+    const idx = s.lastIndexOf(' (');
+    if (idx === -1) {
+        return null;
+    }
+    const inner = s.slice(idx + 2, -1);
+    if (inner.includes('(') || inner.includes(')')) {
+        return null;
+    }
+    return { before: s.slice(0, idx), inner };
+}
+
+function formatHostSuffix(modelName, host) {
+    const trimmedHost = String(host || '').trim();
+    let rest = String(modelName || '');
+    if (rest.includes(': ')) {
+        rest = rest.split(': ').slice(1).join(': ');
+    }
+    rest = rest.trim();
+    if (!trimmedHost || !rest) {
+        return rest;
+    }
+    const bySuffix = ` by ${trimmedHost}`;
+    if (rest.toLowerCase().endsWith(bySuffix.toLowerCase())) {
+        rest = rest.slice(0, rest.length - bySuffix.length).trimEnd();
+    }
+    const exactParen = ` (${trimmedHost})`;
+    if (rest.toLowerCase().endsWith(exactParen.toLowerCase())) {
+        return `${rest.slice(0, rest.length - exactParen.length).trimEnd()} (${trimmedHost})`;
+    }
+    const split = splitFlatTrailingParen(rest);
+    if (split) {
+        const items = split.inner.split(',').map((item) => item.trim()).filter(Boolean);
+        if (items.some((item) => hostMatchesParenItem(item, trimmedHost))) {
+            const rebuilt = [];
+            for (const item of items) {
+                const next = hostMatchesParenItem(item, trimmedHost) ? trimmedHost : item;
+                if (!rebuilt.some((existing) => existing.toLowerCase() === next.toLowerCase())) {
+                    rebuilt.push(next);
+                }
+            }
+            return `${split.before.trimEnd()} (${rebuilt.join(', ')})`;
+        }
+    }
+    return `${rest} (${trimmedHost})`;
+}
+
+function stripProvider(modelName, providers) {
+    let rest = String(modelName || '');
+    if (rest.includes(': ')) {
+        rest = rest.split(': ').slice(1).join(': ');
+    }
+    rest = rest.trim();
+    if (!Array.isArray(providers) || providers.length !== 1) {
+        return rest;
+    }
+    const host = String(providers[0] || '').trim();
+    if (!host) {
+        return rest;
+    }
+    const exactParen = ` (${host})`;
+    if (rest.toLowerCase().endsWith(exactParen.toLowerCase())) {
+        return rest.slice(0, rest.length - exactParen.length).trimEnd();
+    }
+    const split = splitFlatTrailingParen(rest);
+    if (split) {
+        let removed = false;
+        const remaining = [];
+        for (const item of split.inner.split(',').map((s) => s.trim()).filter(Boolean)) {
+            if (hostMatchesParenItem(item, host)) {
+                removed = true;
+            } else {
+                remaining.push(item);
+            }
+        }
+        if (removed) {
+            return remaining.length === 0
+                ? split.before.trimEnd()
+                : `${split.before.trimEnd()} (${remaining.join(', ')})`;
+        }
+    }
+    return rest;
+}
+
+function formatProvidersLabel(providers) {
+    if (!Array.isArray(providers) || providers.length === 0) {
+        return '';
+    }
+    if (providers.length === 1) {
+        return providers[0];
+    }
+    if (providers.length === 2) {
+        return `${providers[0]}, ${providers[1]}`;
+    }
+    return `${providers[0]}, ${providers[1]} +${providers.length - 2}`;
+}
+
+function resolveFailoverSelection(servedBy, allModels, currentModel, currentFilter, context) {
+    if (!servedBy || !servedBy.failed_over) {
+        return {
+            model: currentModel || '',
+            provider: (servedBy && servedBy.provider) || '',
+            nextFilter: currentFilter || '',
+            nextProviders: [],
+        };
+    }
+    const targetModel = servedBy.model || currentModel || '';
+    const rawProvider = typeof servedBy.provider === 'string' ? servedBy.provider.trim() : '';
+    const nextProviders = rawProvider
+        ? [rawProvider]
+        : (Array.isArray(servedBy.providers) ? servedBy.providers.map((p) => String(p || '').trim()).filter(Boolean) : []);
+    const resolvedProvider = rawProvider || (nextProviders.length === 1 ? nextProviders[0] : (nextProviders[0] || ''));
+
+    let nextFilter = currentFilter || '';
+    const targetEntry = Array.isArray(allModels) ? allModels.find((m) => m.id === targetModel) : null;
+    if (nextFilter) {
+        if (isCategoryFilter(nextFilter)) {
+            if (targetEntry && !modelMatchesCategory(targetEntry, nextFilter, context || categoryContext())) {
+                nextFilter = '';
+            }
+        } else if (nextProviders.length > 0 && !nextProviders.includes(nextFilter)) {
+            nextFilter = rawProvider || (nextProviders.length === 1 ? nextProviders[0] : '');
+        }
+    }
+
+    return {
+        model: targetModel,
+        provider: resolvedProvider,
+        nextFilter,
+        nextProviders,
+    };
+}
+
+function applyFailoverSelection(servedBy) {
+    if (!servedBy || !servedBy.failed_over) {
+        return { model: typeof modelSelect !== 'undefined' && modelSelect ? modelSelect.value : '', provider: '' };
+    }
+    const providerSelect = typeof document !== 'undefined' ? document.getElementById('provider-select') : null;
+    const currentModel = typeof modelSelect !== 'undefined' && modelSelect ? modelSelect.value : '';
+    const currentFilter = providerSelect ? providerSelect.value : '';
+    const plan = resolveFailoverSelection(servedBy, _allModels, currentModel, currentFilter, categoryContext());
+
+    if (plan.nextProviders.length > 0 && Array.isArray(_allModels)) {
+        const entry = _allModels.find((m) => m.id === plan.model);
+        if (entry) {
+            const rest = modelDisplayName(entry);
+            entry.providers = plan.nextProviders;
+            entry._searchLower = '';
+            entry.name = plan.nextProviders.length === 1
+                ? formatHostSuffix(rest, plan.nextProviders[0])
+                : rest;
+            if (typeof modelSelect !== 'undefined' && modelSelect && modelSelect.querySelector) {
+                const option = modelSelect.querySelector(`option[value="${CSS.escape(entry.id)}"]`);
+                if (option) {
+                    const restriction = _modelRestrictions[entry.id];
+                    option.textContent = restriction
+                        ? `${entry.name} (${RESTRICTION_LABELS[restriction]})`
+                        : entry.name;
+                }
+            }
+            if (typeof populateProviderDropdown === 'function') {
+                populateProviderDropdown(getAvailableFavoriteModelIds());
+            }
+        }
+    }
+    if (providerSelect && plan.nextFilter !== providerSelect.value) {
+        const hasOption = providerSelect.querySelector && providerSelect.querySelector(`option[value="${CSS.escape(plan.nextFilter)}"]`);
+        providerSelect.value = hasOption || !plan.nextFilter ? plan.nextFilter : '';
+    }
+    if (typeof modelSelect !== 'undefined' && modelSelect && plan.model) {
+        const selector = `option[value="${CSS.escape(plan.model)}"]:not(:disabled)`;
+        if (modelSelect.querySelector(selector)) {
+            if (modelSelect.value !== plan.model) {
+                modelSelect.value = plan.model;
+                modelSelect.dispatchEvent(new Event('change'));
+            } else if (typeof updateModelDisplayName === 'function') {
+                updateModelDisplayName();
+            }
+        }
+    }
+    if (typeof renderProviderPicker === 'function') renderProviderPicker();
+    if (typeof renderModelPicker === 'function') renderModelPicker();
+    return { model: plan.model, provider: plan.provider };
 }
 
 function isValidFavoriteModelId(modelId) {
@@ -335,7 +528,7 @@ function normalizeFavoriteModels(rawModels) {
         }
         normalized.push(value);
     });
-    return normalized.slice(0, MAX_FAVORITE_MODELS);
+    return normalized;
 }
 
 function getCookieValue(name) {
@@ -419,6 +612,18 @@ function selectFavoriteForNewChat() {
 // The read path above predates this: nothing in the UI ever wrote a favorite, so
 // the "Favorites" provider category could never fill up.
 
+function serializeFavoriteModelsCookie(modelIds) {
+    let encoded = '';
+    for (const id of modelIds) {
+        const part = (encoded ? '%2C' : '') + encodeURIComponent(id);
+        if (encoded.length + part.length > MAX_FAVORITE_COOKIE_BYTES) {
+            break;
+        }
+        encoded += part;
+    }
+    return encoded;
+}
+
 function saveFavoriteModels(modelIds) {
     const normalized = normalizeFavoriteModels(modelIds);
     try {
@@ -427,7 +632,7 @@ function saveFavoriteModels(modelIds) {
         // localStorage can be unavailable (private mode); the cookie is the fallback.
     }
     try {
-        const value = encodeURIComponent(normalized.join(','));
+        const value = serializeFavoriteModelsCookie(normalized);
         const secure = (typeof location !== 'undefined' && location.protocol === 'https:') ? '; Secure' : '';
         document.cookie = `${FAVORITE_MODELS_COOKIE_NAME}=${value}; path=/; max-age=31536000; SameSite=Lax${secure}`;
     } catch (_error) {
@@ -441,7 +646,7 @@ function isFavoriteModel(modelId) {
 
 /**
  * Toggle a model in the favorites list.
- * Returns 'added', 'removed', 'limit' or 'invalid' so the caller can explain it.
+ * Returns 'added', 'removed' or 'invalid'.
  */
 function toggleFavoriteModel(modelId) {
     if (!isValidFavoriteModelId(modelId)) {
@@ -452,10 +657,6 @@ function toggleFavoriteModel(modelId) {
     if (current.includes(modelId)) {
         saveFavoriteModels(current.filter((id) => id !== modelId));
         return 'removed';
-    }
-
-    if (current.length >= MAX_FAVORITE_MODELS) {
-        return 'limit';
     }
 
     saveFavoriteModels([...current, modelId]);
@@ -491,20 +692,6 @@ function listedFavoriteModels() {
 }
 
 // --- picker filtering -------------------------------------------------------
-
-function modelMatchesQuery(model, query) {
-    if (!query) {
-        return true;
-    }
-    const hay = model._searchLower || (model._searchLower = `${model.name} ${model.id}`.toLowerCase());
-    return hay.includes(query);
-}
-
-/// Newest first (`created`, when the model was first listed), then by name;
-/// models with no date go last.
-function newestFirst(a, b) {
-    return (Number(b.created) || 0) - (Number(a.created) || 0) || a.name.localeCompare(b.name);
-}
 
 /**
  * Models to show for the current provider filter and search query: models the
@@ -542,7 +729,7 @@ function filterModelsForPicker(models, options) {
 
     return models
         .filter((model) => {
-            if (provider && extractProvider(model.name) !== provider) {
+            if (provider && !modelProviders(model).includes(provider)) {
                 return false;
             }
             return modelMatchesQuery(model, query);
@@ -553,7 +740,7 @@ function filterModelsForPicker(models, options) {
 // --- picker rendering -------------------------------------------------------
 
 function modelDisplayName(model) {
-    return stripProvider(model.name);
+    return stripProvider((model && model.name) || '', modelProviders(model));
 }
 
 function syncModelPickerLabel() {
@@ -611,14 +798,18 @@ function buildProviderEntries(models, favoriteIds, context) {
     const countsByProvider = new Map();
     const usableProviders = new Set();
     models.forEach((model) => {
-        const provider = extractProvider(model.name);
-        if (!provider) {
-            return;
-        }
-        countsByProvider.set(provider, (countsByProvider.get(provider) || 0) + 1);
-        if (available(model)) {
-            usableProviders.add(provider);
-        }
+        const providers = modelProviders(model);
+        const seen = new Set();
+        providers.forEach((provider) => {
+            if (!provider || seen.has(provider)) {
+                return;
+            }
+            seen.add(provider);
+            countsByProvider.set(provider, (countsByProvider.get(provider) || 0) + 1);
+            if (available(model)) {
+                usableProviders.add(provider);
+            }
+        });
     });
 
     [...countsByProvider.keys()]
@@ -652,7 +843,7 @@ function modelVisibleForFilter(model, selectedProvider, context) {
         return modelMatchesCategory(model, selectedProvider, ctx);
     }
     if (selectedProvider) {
-        return extractProvider(model.name) === selectedProvider;
+        return modelProviders(model).includes(selectedProvider);
     }
     return true;
 }
@@ -849,13 +1040,15 @@ function buildPickerRow(model, favoriteSet, canReorder, newChats) {
 
     const provider = document.createElement('span');
     provider.className = 'model-picker-row-provider';
-    // TEE models are named after their maker; one that isn't ("TEE: ...")
-    // shows only the green badge, never "TEE" where the maker goes.
     const labels = privacyLabels(model);
-    const maker = extractProvider(model.name) || model.id;
-    const bare = labels.some((l) => l.text === maker);
+    const providers = modelProviders(model);
+    const maker = formatProvidersLabel(providers);
+    const bare = !maker || labels.some((l) => l.text === maker);
     provider.textContent = bare ? '' : maker;
     provider.classList.toggle('model-picker-row-provider--bare', bare);
+    if (providers.length > 0) {
+        provider.title = providers.join(', ');
+    }
     for (const label of labels) {
         const badge = document.createElement('span');
         badge.className = 'model-picker-badge';
@@ -883,11 +1076,7 @@ function buildPickerRow(model, favoriteSet, canReorder, newChats) {
         event.stopPropagation();
 
         const result = toggleFavoriteModel(model.id);
-        const note = document.getElementById('model-picker-limit');
-        if (note) {
-            note.hidden = result !== 'limit';
-        }
-        if (result === 'limit') {
+        if (result === 'invalid') {
             return;
         }
 
@@ -1206,7 +1395,7 @@ function closeModelPicker() {
 }
 
 function selectModelFromPicker(modelId) {
-    if (!modelId || !modelSelect.querySelector(`option[value="${modelId}"]:not(:disabled)`)) {
+    if (!modelId || !modelSelect.querySelector(`option[value="${CSS.escape(modelId)}"]:not(:disabled)`)) {
         return;
     }
     modelSelect.value = modelId;
@@ -1470,13 +1659,20 @@ async function fetchAndPopulateModels() {
         // Populate model dropdown for the default category
         populateModelDropdown(defaultProvider);
 
-        // Set default model based on tier access
+        // Set default model based on tier access, unless an open chat already has its own model.
+        const openConv = typeof currentConversationId !== 'undefined' && currentConversationId && typeof chatStore !== 'undefined'
+            ? chatStore.get(currentConversationId)
+            : null;
+        const openModel = typeof conversationModelId === 'function'
+            ? conversationModelId(openConv)
+            : (openConv && openConv.model) || '';
         const configDefaultFreeModel = typeof defaultFreeModel !== 'undefined' ? defaultFreeModel : '';
         const configDefaultPaidModel = typeof defaultPaidModel !== 'undefined' ? defaultPaidModel : 'anthropic/claude-opus-4.5';
         const configDefaultProModel = typeof defaultProModel !== 'undefined' ? defaultProModel : '';
-        // Favorite first, then the plan's default: Pro (uncensored) > Casual (frontier) > free.
-        const usable = (id) => id && modelSelect.querySelector(`option[value="${id}"]:not(:disabled)`);
+        // Open chat's model first; on a new chat, favorite first, then Pro (uncensored) > Casual (frontier) > free.
+        const usable = (id) => id && !id.startsWith('local:') && modelSelect.querySelector(`option[value="${CSS.escape(id)}"]:not(:disabled)`);
         const preferredDefaultModel = [
+            openModel,
             firstUsableFavoriteId(),
             canAccessUncensoredModels ? configDefaultProModel : '',
             canAccessFrontierModels ? configDefaultPaidModel : '',
@@ -1485,6 +1681,7 @@ async function fetchAndPopulateModels() {
 
         if (preferredDefaultModel) {
             modelSelect.value = preferredDefaultModel;
+            modelSelect.dispatchEvent(new Event('change'));
         }
 
         if (!applyRequestedModel()
@@ -1493,6 +1690,7 @@ async function fetchAndPopulateModels() {
             applyConversationModel(chatStore.get(currentConversationId));
         }
         updateModelDisplayName();
+        renderModelPicker();
     } catch (error) {
         console.error("Failed to fetch models:", error);
     }
@@ -1602,6 +1800,21 @@ function applyRequestedModel() {
     }
     if (restriction === 'login') {
         rememberRequestedModel(model.id);
+        const isUncensored = modelMatchesAnyPattern(model.id, _uncensoredPatterns);
+        const isFrontier = modelMatchesAnyPattern(model.id, _frontierPatterns);
+        if (isUncensored || isFrontier) {
+            const words = document.getElementById('plan-needs')?.dataset || {};
+            const planLabel = isUncensored
+                ? (words.uncensored || 'Pro plan or higher')
+                : (words.frontier || 'Basic plan or higher');
+            const planParam = isUncensored ? 'pro' : 'casual';
+            showRequestedModelNote([
+                `${name} needs an account on the ${planLabel}. `,
+                { href: `/signup?plan=${planParam}`, text: 'Create an account & choose plan' },
+                ' or chat as a guest with the free model.'
+            ]);
+            return '';
+        }
         showRequestedModelNote([
             `${name} needs an account. It takes one click: no email, just a random account code. `,
             { href: '/signup', text: 'Create an account' },
@@ -1618,7 +1831,7 @@ function applyRequestedModel() {
         }
         // Who can use them in this account's (or visit's) plans, filled in by the server
         const words = document.getElementById('plan-needs')?.dataset || {};
-        const needs = { frontier: words.frontier || 'Casual or Pro plan', uncensored: words.uncensored || 'Pro plan' };
+        const needs = { frontier: words.frontier || 'Basic plan or higher', uncensored: words.uncensored || 'Pro plan or higher' };
         const plan = 'the ' + (modelMatchesAnyPattern(model.id, _uncensoredPatterns) ? needs.uncensored : needs.frontier);
         // Signed in, the plan can be changed right here (chat-plans.js).
         showRequestedModelNote([
@@ -1658,10 +1871,12 @@ function updateModelDisplayName() {
             chatPromptInput.setAttribute('data-placeholder', 'Chatting anonymously');
             return;
         }
-        if (modelName.includes(': ')) {
-            modelName = modelName.split(': ').slice(1).join(': ');
+        const selected = _allModels.find((m) => m.id === modelSelect.value);
+        if (selected) {
+            modelName = modelDisplayName(selected);
+        } else {
+            modelName = stripProvider(modelName).replace(/ \((Upgrade|Sign up|Unavailable)\)$/, '');
         }
-        modelName = modelName.replace(/ \((Upgrade|Sign up)\)$/, '');
         const placeholder = `Chatting anonymously with ${modelName}`;
         landingPromptInput.setAttribute('data-placeholder', placeholder);
         chatPromptInput.setAttribute('data-placeholder', placeholder);
@@ -1740,8 +1955,13 @@ if (typeof module !== 'undefined' && module.exports) {
         isPaidModel,
         extractProvider,
         stripProvider,
+        modelDisplayName,
+        formatHostSuffix,
+        modelProviders,
+        formatProvidersLabel,
+        resolveFailoverSelection,
+        applyFailoverSelection,
         FREE_CATEGORY,
-        MAX_FAVORITE_MODELS,
         FAVORITE_MODELS_STORAGE_KEY,
         FAVORITE_MODELS_COOKIE_NAME
     };

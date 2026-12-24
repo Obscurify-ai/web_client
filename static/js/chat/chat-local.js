@@ -419,48 +419,61 @@ function initLocalModeUI() {
     });
 }
 
+// BrowserAgentKit WASM runs one inference at a time per tab; queue concurrent local turns so
+// multiple local chats can be submitted without aborting or colliding (cloud chats stay parallel).
+let localInferenceQueue = Promise.resolve();
+
 // Run local chat completion via BrowserAgentKit
-async function runLocalChatCompletion(messages, uniqueId, responseElement) {
-    if (!activeLocalModel || !isModelLoaded(activeLocalModel)) {
+async function runLocalChatCompletion(messages, uniqueId, responseElement, run) {
+    const modelId = (run && run.localModel) || activeLocalModel;
+    const signal = (run && run.abortController && run.abortController.signal) || currentAbortController?.signal;
+    if (!modelId || !isModelLoaded(modelId)) {
         throw new Error('No local model loaded');
     }
 
-    const bak = await getBak();
-    let assistantResponse = '';
-    let rafId = null;
-    const paintLocal = (streaming) => {
-        rawContentStore[uniqueId] = assistantResponse;
-        renderMarkdownIntoElement(responseElement, assistantResponse, { streaming: Boolean(streaming) });
-    };
-    const scheduleLocal = () => {
-        if (rafId !== null) return;
-        const tick = () => { rafId = null; paintLocal(true); };
-        if (typeof requestAnimationFrame === 'function' && (typeof document === 'undefined' || !document.hidden)) {
-            rafId = requestAnimationFrame(tick);
-        } else {
-            rafId = setTimeout(tick, 32);
+    const execute = async () => {
+        if (signal && signal.aborted) throw new DOMException('Stopped', 'AbortError');
+        const bak = await getBak();
+        let assistantResponse = '';
+        let rafId = null;
+        const paintLocal = (streaming) => {
+            rawContentStore[uniqueId] = assistantResponse;
+            renderMarkdownIntoElement(responseElement, assistantResponse, { streaming: Boolean(streaming) });
+        };
+        const scheduleLocal = () => {
+            if (rafId !== null) return;
+            const tick = () => { rafId = null; paintLocal(true); };
+            if (typeof requestAnimationFrame === 'function' && (typeof document === 'undefined' || !document.hidden)) {
+                rafId = requestAnimationFrame(tick);
+            } else {
+                rafId = setTimeout(tick, 32);
+            }
+        };
+
+        try {
+            for await (const chunk of bak.streamComplete(modelId, {
+                messages: messages,
+                signal: signal
+            })) {
+                if (chunk.done) break;
+                assistantResponse += chunk.content;
+                scheduleLocal();
+            }
+        } finally {
+            if (rafId !== null) {
+                if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+                clearTimeout(rafId);
+                rafId = null;
+            }
+            if (assistantResponse) paintLocal(false);
         }
+
+        return assistantResponse;
     };
 
-    try {
-        for await (const chunk of bak.streamComplete(activeLocalModel, {
-            messages: messages,
-            signal: currentAbortController?.signal
-        })) {
-            if (chunk.done) break;
-            assistantResponse += chunk.content;
-            scheduleLocal();
-        }
-    } finally {
-        if (rafId !== null) {
-            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
-            clearTimeout(rafId);
-            rafId = null;
-        }
-        if (assistantResponse) paintLocal(false);
-    }
-
-    return assistantResponse;
+    const next = localInferenceQueue.then(execute, execute);
+    localInferenceQueue = next.catch(() => {});
+    return next;
 }
 
 // Initialize local mode on DOM ready

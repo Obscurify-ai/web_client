@@ -15,6 +15,8 @@
     let balance = 0;
     let onAnnual = false;
     let paidUntil = null;
+    // A cheaper plan chosen this month that takes over at renewal: { at, name }
+    let switching = null;
     let billing = 'monthly';
     let lastTiers = [];
     const longDate = (iso) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
@@ -22,10 +24,13 @@
     function pointsFor(t) {
         if (Array.isArray(t.points) && t.points.length) return t.points;
         if (t.tier === 'max' || t.tier === 'dev' || t.tier === 'pro') {
-            return ['Every model, including uncensored', 'API access', `${usd(t.included_credit)} of usage included each month`];
+            const points = ['Every model, including uncensored', 'API access', `${usd(t.included_credit)} of usage included each month`];
+            if (t.tier === 'dev') points.push('High queue priority');
+            if (t.tier === 'max') points.push('Highest queue priority');
+            return points;
         }
-        if (t.tier === 'casual') return ['Frontier models', `${usd(t.included_credit)} of usage included each month`];
-        return ['No monthly fee', 'Pay only for what you use'];
+        if (t.tier === 'casual') return ['Frontier models', 'Encrypted chat sync', `${usd(t.included_credit)} of usage included each month`];
+        return ['No monthly fee', 'Anonymous account', 'Pay only for what you use'];
     }
 
     // "2 months free", "save 5%", or "" when yearly costs as much as twelve months.
@@ -110,8 +115,18 @@
             if (t.tier === current && !moveToYearly) {
                 const badge = document.createElement('span');
                 badge.className = 'plan-current';
-                badge.textContent = onAnnual ? `Your plan, paid through ${longDate(paidUntil)}` : 'Your plan';
+                badge.textContent = onAnnual ? `Your plan, paid through ${longDate(paidUntil)}`
+                    : switching ? `Your plan until ${longDate(switching.at)}, then ${switching.name}` : 'Your plan';
                 card.append(badge);
+                if (switching) {
+                    // A move down waits for the month paid for: picking this plan again keeps it.
+                    const keep = document.createElement('button');
+                    keep.type = 'button';
+                    keep.className = 'sidebar-btn sidebar-btn-primary';
+                    keep.textContent = 'Keep ' + (NAME[t.tier] || t.tier);
+                    keep.addEventListener('click', () => change(t, keep, 'monthly'));
+                    card.append(keep);
+                }
             } else {
                 const up = (RANK[t.tier] || 0) > (RANK[current] || 0);
                 const btn = document.createElement('button');
@@ -137,10 +152,11 @@
         return r.ok && !data.error ? data : { short: r.status === 402 };
     }
 
-    // The account page's payment form, already paying for this plan (an XMR address
-    // for its price; card and other coins one tap away). It switches on once paid.
+    // The account page's payment form, already paying for this plan (card first;
+    // crypto one tap away). Omit monthly billing so eligible accounts enter the term test.
     function checkoutUrl(t, chosen) {
-        return `/account?plan=${encodeURIComponent(t.tier)}&billing=${chosen}&pay=XMR#tierSection`;
+        const term = chosen === 'annual' ? '&billing=annual' : '';
+        return `/account?plan=${encodeURIComponent(t.tier)}${term}&pay=card#tierSection`;
     }
 
     async function confirm(t, up, card) {
@@ -166,13 +182,16 @@
         const refunded = Number(quote.refunded || 0);
         const credited = Number(quote.credited || 0);
         const paid = credited > 0 ? ` That's ${usd(t.annual_fee)} less the ${usd(credited)} you paid this month.` : '';
-        const back = refunded > 0 ? ` ${usd(refunded)} of your yearly plan goes back to your balance.` : '';
-        if (chosen === 'annual') {
+        const back = refunded > 0 ? ` ${usd(refunded)} unused goes back to your balance.` : '';
+        const off = credited > 0 ? ` ${usd(credited)} unused from your plan comes off.` : '';
+        if (quote.switches_at) {
+            p.textContent = `Switch to ${NAME[t.tier]} on ${longDate(quote.switches_at)}? You keep ${NAME[current] || 'your plan'} until then. Nothing is charged or refunded.`;
+        } else if (chosen === 'annual') {
             p.textContent = `Pay ${usd(charged)} from your balance (${usd(balance)}) for a year of ${NAME[t.tier]}, through ${longDate(quote.plan_paid_until)}?${paid}${back} After that it renews monthly while your balance covers it.`;
         } else if (charged > 0) {
-            p.textContent = `Pay ${usd(charged)} from your balance (${usd(balance)}) for ${NAME[t.tier]}?${back} It renews monthly while your balance covers it.`;
+            p.textContent = `Pay ${usd(charged)} from your balance (${usd(balance)}) for ${NAME[t.tier]}?${off}${back} It renews monthly while your balance covers it.`;
         } else {
-            p.textContent = `Switch to ${NAME[t.tier]}? Your current plan ends now.${back}`;
+            p.textContent = `Switch to ${NAME[t.tier]}? Your current plan ends now.${off}${back}`;
         }
         const go = document.createElement('button');
         go.type = 'button';
@@ -213,7 +232,7 @@
                 return;
             }
             if (window.ObscurifyFunnel && window.ObscurifyFunnel.plan) window.ObscurifyFunnel.plan(t.tier, data.charged);
-            say(`You're on ${NAME[t.tier]} now.`);
+            say(data.switches_at || t.tier === current ? data.message : `You're on ${NAME[t.tier]} now.`);
             // The page knows which models the plan unlocks: load it again.
             setTimeout(() => location.reload(), 1200);
         } catch (_) {
@@ -234,9 +253,10 @@
                 fetch('/get_user_balance').then((r) => r.json()),
             ]);
             if (tier && tier.tier) current = tier.tier;
-            onAnnual = !!(tier && tier.billing === 'annual');
+            onAnnual = !!(tier && (tier.billing === 'annual' || tier.billing === 'quarterly'));
             paidUntil = tier && tier.plan_paid_until;
-            if (onAnnual) billing = 'annual';
+            switching = tier && tier.switches_at ? { at: tier.switches_at, name: tier.switches_to_name || NAME[tier.switches_to] || tier.switches_to } : null;
+            if (tier && tier.billing === 'annual') billing = 'annual';
             balance = Number((bal && bal.balance) || 0);
             balanceEl.textContent = 'Balance: ' + usd(balance);
             render((tiers && tiers.tiers) || []);

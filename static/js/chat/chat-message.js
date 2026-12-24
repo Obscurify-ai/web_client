@@ -21,7 +21,20 @@ function isSafeImageDataUrl(url) {
     return /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(String(url || ''));
 }
 
-function addResponse(selfFlag, prompt, images, modelLabel, docs) {
+function updateResponseModelHeader(responseElement, modelId, providerName) {
+    if (!responseElement || !responseElement.closest) {
+        return;
+    }
+    const msgEl = responseElement.closest('.assistant-message');
+    const strong = msgEl ? msgEl.querySelector('.message-header > strong') : null;
+    if (!strong) {
+        return;
+    }
+    const shortModel = modelId && modelId.includes('/') ? modelId.split('/').pop() : (modelId || 'Assistant');
+    strong.textContent = (providerName ? `${shortModel} (${providerName})` : shortModel) + ':';
+}
+
+function addResponse(selfFlag, prompt, images, modelLabel, docs, targetContainer) {
     const uniqueId = generateUniqueId();
     const role = selfFlag ? 'user-message' : 'assistant-message';
     let label;
@@ -115,7 +128,7 @@ function addResponse(selfFlag, prompt, images, modelLabel, docs) {
     }
     if (selfFlag && typeof renderMessageDocs === 'function') renderMessageDocs(messageEl, docs);
 
-    responseList.appendChild(messageEl);
+    (targetContainer || responseList).appendChild(messageEl);
     return uniqueId;
 }
 
@@ -127,13 +140,26 @@ function toggleRawContent(uniqueId) {
     const isRaw = element.classList.toggle('raw-mode');
     if (isRaw) {
         // Show raw markdown
+        delete element._turnView;
         element.textContent = rawContentStore[uniqueId];
         toggleBtn.classList.add('active');
         toggleBtn.title = 'Show rendered';
     } else {
-        // Show rendered HTML
-        renderMarkdownIntoElement(element, rawContentStore[uniqueId]);
-        if (typeof attachHtmlPreviews === 'function') attachHtmlPreviews(element);
+        // Show rendered HTML (including Code Mode fold, charts and interactive pages)
+        const bubbles = typeof messages !== 'undefined' ? [...document.querySelectorAll('#response-list .message')] : [];
+        const idx = bubbles.indexOf(element.closest('.message'));
+        const msg = idx !== -1 ? messages[idx] : null;
+        if (msg && Array.isArray(msg.work) && typeof renderSavedCodeTurn === 'function') {
+            renderSavedCodeTurn(element, msg);
+        } else {
+            if (msg && typeof setWebSearchRegistry === 'function') setWebSearchRegistry(msg.searches);
+            renderMarkdownIntoElement(element, rawContentStore[uniqueId]);
+        }
+        if (typeof attachHtmlPreviews === 'function') attachHtmlPreviews(element, element._turnView && element._turnView.pages);
+        if (msg && msg.interrupted && idx === messages.length - 1 && typeof showInterrupted === 'function') {
+            element.classList.add('code-turn');
+            showInterrupted(element, msg.interrupted);
+        }
         toggleBtn.classList.remove('active');
         toggleBtn.title = 'Show raw markdown';
     }
@@ -331,12 +357,14 @@ async function deleteAssistantAndRestorePrompt(assistantMessageEl) {
     const docs = userMsg && userMsg.role === 'user' && Array.isArray(userMsg.files) ? userMsg.files.slice() : [];
     if (!prompt && docs.length === 0) return;
 
-    // If a stream is in progress, abort it before mutating state out from under it.
-    if (typeof isGeneratingResponse !== 'undefined' && isGeneratingResponse &&
-        typeof currentAbortController !== 'undefined' && currentAbortController) {
-        try { currentAbortController.abort(); } catch (_e) { /* noop */ }
+    // If this chat has a stream in progress, abort only this chat before mutating state.
+    const openRun = (typeof activeRuns !== 'undefined' && typeof currentConversationId !== 'undefined' && currentConversationId)
+        ? activeRuns.get(currentConversationId)
+        : null;
+    if (openRun && openRun.abortController) {
+        try { openRun.abortController.abort(); } catch (_e) { /* noop */ }
         const start = Date.now();
-        while (typeof isGeneratingResponse !== 'undefined' && isGeneratingResponse && Date.now() - start < 2000) {
+        while (activeRuns.has(currentConversationId) && Date.now() - start < 2000) {
             await new Promise(r => setTimeout(r, 20));
         }
     }

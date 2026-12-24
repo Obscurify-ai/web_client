@@ -7,6 +7,11 @@
 // A Code Mode reply is an agent loop: stream a completion; if it asks to run code, run
 // it, send the result back, and repeat until the model answers in words. The whole loop
 // is stored as one assistant message (`trace` holds the tool turns for replay).
+//
+// In an encrypted chat (chat-tee.js) every step is sealed for the enclave, with the tools, calls
+// and results written into the encrypted text (ToolText) and the model's calls read back out of
+// the decrypted reply (ToolTextParser). Only run_code is offered (ENCRYPTED_SERVER_TOOLS), and
+// each step's receipt is checked.
 
 const CODE_MAX_STEPS = 100;           // model calls per reply
 const CODE_RUN_TIMEOUT_MS = 30 * 60 * 1000;  // one run; time in tool calls doesn't count
@@ -15,6 +20,8 @@ const CODE_TOOL_BUSY_MS = 2 * 60 * 1000;  // how long a busy paid tool (a 429) i
 const CODE_MAX_FED_BACK = 2;  // times one reply tells the model its request failed
 const CODE_MAX_REPAIRS = 3;  // times one reply asks the model to redo a tool call it wrote unreadably
 const CODE_MAX_TOOL_CALLS = 200;      // per run
+// An encrypted step's tool call that couldn't be read (the verifier's ToolTextParser names it so).
+const INVALID_TOOL_CALL = 'invalid_tool_call';
 
 // Compaction, kept the same in the Android app. Everything already sent stays byte for byte until
 // the context is 70% full, because rewriting it would lose the provider's prefix cache.
@@ -95,9 +102,14 @@ function currentModelSupportsTools() {
 
 // The agent loop runs when Code or Tools is on, except for local models, models that can't
 // call tools and a server without Code Mode.
+function codeModeActiveFor(model, isLocal) {
+    return codeModeAvailable() && Boolean(codeServer) && !isLocal && selectedModelSupportsTools(model) && (codeOn() || toolsOn());
+}
+
 function codeModeActive() {
     const local = typeof isLocalMode !== 'undefined' && isLocalMode;
-    return codeModeAvailable() && Boolean(codeServer) && !local && currentModelSupportsTools() && (codeOn() || toolsOn());
+    const model = typeof modelSelect !== 'undefined' && modelSelect ? modelSelect.value : '';
+    return codeModeActiveFor(model, local);
 }
 
 // The Tools and Code rows in the + menu: whether each works right now, and the switch for it.
@@ -291,11 +303,28 @@ class CodeSandbox {
     }
 }
 
-let codeSandbox = null;
+// Dedicated sandbox per conversation so concurrent Code Mode chats never collide or share state.
+const codeSandboxes = new Map(); // convId -> { sandbox, lastUsed }
+const MAX_IDLE_SANDBOXES = 4;
 
-function getCodeSandbox() {
-    if (!codeSandbox) codeSandbox = new CodeSandbox(codeConfig.sandboxOrigin);
-    return codeSandbox;
+function getCodeSandbox(convId) {
+    const key = convId || 'default';
+    let entry = codeSandboxes.get(key);
+    if (!entry) {
+        entry = { sandbox: new CodeSandbox(codeConfig.sandboxOrigin), lastUsed: Date.now() };
+        codeSandboxes.set(key, entry);
+        // Evict oldest idle sandboxes beyond cap; never touch sandboxes of running chats.
+        const idle = [...codeSandboxes.entries()]
+            .filter(([id]) => id !== key && !(typeof activeRuns !== 'undefined' && activeRuns.has(id)))
+            .sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+        while (idle.length > MAX_IDLE_SANDBOXES) {
+            const [oldId, oldEntry] = idle.shift();
+            oldEntry.sandbox.destroy();
+            codeSandboxes.delete(oldId);
+        }
+    }
+    entry.lastUsed = Date.now();
+    return entry.sandbox;
 }
 
 // Artifact frames report their height; only frames we created are listened to.
@@ -473,15 +502,15 @@ function attachHtmlPreviews(root, shownPages) {
 
 // ---- talking to the server ------------------------------------------------------------
 
-// A short line under the reply while a request waits for the connection to come back.
-function setCodeWaiting(on) {
+function renderWaitingNote(activeRun) {
     let note = document.getElementById('code-waiting');
+    const on = Boolean(activeRun && activeRun.waiting);
     if (!on) {
         if (note) note.remove();
         return;
     }
     if (note) return;
-    const replies = document.querySelectorAll('.message.assistant-message');
+    const replies = document.querySelectorAll('#response-list .message.assistant-message');
     const reply = replies[replies.length - 1];
     if (!reply) return;
     note = el('p', 'code-turn-waiting', 'Waiting for Obscurify. This picks up by itself.');
@@ -489,9 +518,18 @@ function setCodeWaiting(on) {
     reply.append(note);
 }
 
+// A short line under the reply while a request waits for the connection to come back.
+function setCodeWaiting(on, run) {
+    if (run) {
+        run.waiting = Boolean(on);
+        if (typeof currentConversationId !== 'undefined' && currentConversationId !== run.convId) return;
+    }
+    renderWaitingNote(run || { waiting: Boolean(on) });
+}
+
 // Waits before asking again, growing up to 15 seconds. Stop ends it.
-async function waitForConnection(attempt, signal) {
-    setCodeWaiting(true);
+async function waitForConnection(attempt, signal, run) {
+    setCodeWaiting(true, run);
     const ms = Math.min(1000 * 2 ** attempt, 15000);
     await new Promise((resolve, reject) => {
         const timer = setTimeout(resolve, ms);
@@ -504,21 +542,151 @@ async function waitForConnection(attempt, signal) {
 // ends early, a sandbox that won't start) is waited on CODE_MAX_LOST_WAITS times (~45 s) and
 // then reported, so nothing can sit on the note forever: a web search that kept answering 503
 // used to hold a run (whose timeout pauses during tool calls) and its chat for good.
-async function waitAgain(waited, signal) {
+async function waitAgain(waited, signal, run) {
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
     if (!offline && waited >= CODE_MAX_LOST_WAITS) {
-        setCodeWaiting(false);
+        setCodeWaiting(false, run);
         return false;
     }
-    await waitForConnection(offline ? Math.min(waited, 4) : waited, signal);
+    await waitForConnection(offline ? Math.min(waited, 4) : waited, signal, run);
     return true;
+}
+
+// Obscurify's sealed tool VM (docs/sealed-relay.md, "Sealed tools"). When /code_mode names one
+// (`sealed_tools: {url, compose}`), Code Mode's web search and marketplace calls run there instead
+// of on our server: the page checks the VM's attestation (genuine Intel TDX running exactly the
+// pinned compose), encrypts each call to the key it attests, and pays with a tool ticket our
+// server issued. The server learns who used which tool and what a paid call cost; the query,
+// the tool's id, its input and its output stay between this page and the VM.
+const SEALED_TOOL_NAMES = { '/web_search': 'web_search', '/search': 'market_search', '/inspect': 'market_inspect', '/call': 'market_call' };
+const SEALED_REATTEST_MS = 10 * 60 * 1000;
+const SEALED_PAD_BUCKETS = [4096, 16384, 65536, 262144];
+let sealedAttestation = null; // { key, compose, boot, at }
+// Ed25519-signed tool leases per conversation: on private sessions each conversation has its own
+// session, and the lease is asked for on it, so one lease never ties two conversations together.
+const sealedTickets = new Map(); // conversation id -> { ticket, credit, until }
+
+function padSealedJson(obj) {
+    const raw = JSON.stringify(obj);
+    const len = new TextEncoder().encode(raw).length;
+    const bucket = SEALED_PAD_BUCKETS.find((b) => b >= len + 16);
+    if (!bucket) return raw;
+    return JSON.stringify({ ...obj, _p: '0'.repeat(Math.max(0, bucket - len - 10)) });
+}
+
+// The VM is configured: its tools can run even in an encrypted chat, since our server never sees
+// their arguments there.
+function sealedToolsAvailable() {
+    return Boolean(typeof codeServer !== 'undefined' && codeServer && codeServer.sealed_tools);
+}
+
+async function sealedToolTicket(opts = {}, explicitChat) {
+    const chat = explicitChat || (typeof currentConversationId !== 'undefined' && currentConversationId) || '';
+    const wantPaid = opts.leaseUsd != null ? Number(opts.leaseUsd) : (codeServer && codeServer.paid_tools ? 0.25 : 0);
+    const cached = sealedTickets.get(chat);
+    if (!opts.force && cached && cached.until > Date.now() && (!opts.strict || cached.credit >= wantPaid)) return cached.ticket;
+    const headers = { 'Content-Type': 'application/json' };
+    const token = await getCSRFToken();
+    if (token) headers['X-CSRF-Token'] = token;
+    const payload = wantPaid > 0 ? { lease_usd: wantPaid, ...(opts.strict ? { strict: true } : {}) } : {};
+    const r = await chatFetch(getConfig().api.baseUrl + '/web/tools/ticket', { method: 'POST', headers, credentials: 'same-origin', body: JSON.stringify(payload) }, chat ? { chat } : undefined);
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.ticket) throw new Error((data && (data.error?.message || data.error)) || 'Could not get a lease for the tool VM (' + r.status + ')');
+    sealedTickets.set(chat, {
+        ticket: data.ticket,
+        credit: Number(data.credit_usd || 0),
+        until: Date.now() + Math.max(60, (data.expires_in || 3600) - 300) * 1000,
+    });
+    return data.ticket;
+}
+
+async function sealedToolAttest(cfg, signal) {
+    const bootPin = cfg.boot || '';
+    if (sealedAttestation && sealedAttestation.compose === cfg.compose && sealedAttestation.boot === bootPin && Date.now() - sealedAttestation.at < SEALED_REATTEST_MS) return sealedAttestation;
+    const verifier = await loadTeeVerifier();
+    const nonce = verifier.newNonce();
+    const r = await fetch(cfg.url + '/aci/attestation?nonce=' + nonce, { signal });
+    const text = await r.text();
+    if (!r.ok) throw new Error('The tool VM\'s attestation failed (' + r.status + '); nothing was sent.');
+    // No release check (empty RPC URL): it reads an app contract the VM (on Phala's own KMS) doesn't
+    // have, and the exact compose + guest OS boot pins below are stricter. Left on, it sent every
+    // tool user's browser to a public Base node for an answer we ignored.
+    const report = await verifier.verifyAttestation(text, nonce, location.origin + '/tee/pccs', '', bootPin || undefined);
+    const failed = (report.checks || []).filter((c) => c.status !== 'pass' && c.id !== 'approved_release');
+    const keyset = (JSON.parse(text).attestation || {}).workload_keyset || {};
+    const entry = (keyset.e2ee_public_keys || []).find((k) => k.algo === 'secp256k1-aes-256-gcm-hkdf-sha256');
+    if (failed.length || !entry) throw new Error('The tool VM didn\'t verify (' + failed.map((c) => c.label || c.id).join('; ') + '); nothing was sent.');
+    if (report.compose_hash !== cfg.compose) throw new Error('The tool VM runs other code than the pinned release; nothing was sent.');
+    if (bootPin && report.boot_digest !== bootPin) throw new Error('The tool VM runs a different guest OS than pinned; nothing was sent.');
+    if (keyset.service !== 'obscurify-sealed-tools') throw new Error('The attested key isn\'t the tool VM\'s; nothing was sent.');
+    sealedAttestation = { key: entry.public_key.toLowerCase(), compose: cfg.compose, boot: bootPin, at: Date.now() };
+    return sealedAttestation;
+}
+
+async function sealedToolRequest(cfg, path, body, run) {
+    const signal = run ? run.abortController.signal : (currentAbortController ? currentAbortController.signal : undefined);
+    const chat = run ? run.convId : undefined;
+    const name = SEALED_TOOL_NAMES[path];
+    const { request_id: requestId, ...args } = body || {};
+    const verifier = await loadTeeVerifier();
+    let ticketOpts = {};
+    for (let attempt = 0; ; attempt++) {
+        let response;
+        let session;
+        try {
+            // Inside the try: a lost ticket request waits for the connection like a lost VM call.
+            const ticket = await sealedToolTicket(ticketOpts, chat);
+            ticketOpts = {};
+            const call = { lease: ticket, name, arguments: args };
+            if (requestId) call.request_id = String(requestId);
+            const att = await sealedToolAttest(cfg, signal);
+            session = new verifier.E2eeSession();
+            const sealed = session.encryptRequest(att.key, JSON.stringify({ messages: [{ role: 'user', content: padSealedJson(call) }] }));
+            response = await fetch(cfg.url + '/v1/tools/call', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Client-Pub-Key': session.publicKey(), 'X-Model-Pub-Key': att.key, 'X-Signing-Algo': 'ecdsa' },
+                body: sealed.body,
+                signal,
+            });
+        } catch (err) {
+            // Lost connection: ask again. A paid call carries a request_id, so the VM runs it once.
+            if (err.name === 'AbortError' || !(err instanceof TypeError) || attempt >= 5) throw err;
+            setCodeWaiting(true, run);
+            await waitForConnection(Math.min(attempt + 1, 4), signal, run);
+            continue;
+        }
+        setCodeWaiting(false, run);
+        if (response.status === 409 && attempt < 5) { sealedAttestation = null; continue; } // the VM restarted: attest again
+        if (response.status === 401 && attempt < 5) { sealedTickets.delete(chat || ''); ticketOpts = { force: true }; continue; }
+        const data = await response.json().catch(() => ({}));
+        if (response.status === 402 && data && data.code === 'lease_needed' && attempt < 2) {
+            ticketOpts = { force: true, strict: true, leaseUsd: Math.max(0.25, Number(args.max_cost_usd) || 0.5) };
+            continue;
+        }
+        if (!response.ok) throw new Error((data && data.error) || 'Request failed (' + response.status + ')');
+        const content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        if (typeof content !== 'string' || !/^[0-9a-f]{186,}$/.test(content)) throw new Error('The tool VM\'s answer wasn\'t encrypted; ignored.');
+        const result = JSON.parse(JSON.parse(session.decryptCompletion(JSON.stringify(data))).choices[0].message.content);
+        if (name === 'market_call') {
+            if (!result.ok && result.error && result.status == null) throw new Error(result.error);
+            return { ok: !!result.ok, status: result.status, output: result.output, truncated: !!result.truncated, cost_usd: Number(result.cost_usd || 0) };
+        }
+        if (!result.ok) throw new Error(result.error || 'The tool failed.');
+        return result.output;
+    }
 }
 
 // A tool call to the server. A lost connection doesn't fail it: it waits and asks again until the
 // answer comes (offline, or for ~45 s while the server keeps failing; see waitAgain). A paid call carries a request_id, so the server runs it once however many times
 // it's asked. Its 503 means the tool itself timed out and may have charged, so that one isn't repeated.
-async function codeToolRequest(path, body) {
-    const signal = currentAbortController ? currentAbortController.signal : undefined;
+async function codeToolRequest(path, body, run) {
+    const sealedCfg = codeServer && codeServer.sealed_tools;
+    if (sealedCfg && SEALED_TOOL_NAMES[path]) return sealedToolRequest(sealedCfg, path, body, run);
+    // An encrypted chat never hands a tool's arguments to our server.
+    const isEncrypted = run ? Boolean(run.encrypted) : (typeof encryptedActive === 'function' && encryptedActive());
+    if (isEncrypted && !ENCRYPTED_SERVER_TOOLS) throw new Error('Tools are not available right now.');
+    const signal = run ? run.abortController.signal : (currentAbortController ? currentAbortController.signal : undefined);
+    const chat = run ? run.convId : undefined;
     const base = (codeServer && codeServer.tool_base) || '/web/tools';
     let limitedSince = 0;
     let lostWaits = 0;
@@ -530,7 +698,7 @@ async function codeToolRequest(path, body) {
             if (token) headers['X-CSRF-Token'] = token;
             response = await chatFetch(getConfig().api.baseUrl + base + path, {
                 method: 'POST', headers, credentials: 'same-origin', body: JSON.stringify(body), signal,
-            });
+            }, chat ? { chat } : undefined);
             // Busy: nothing ran. It's waited out for two minutes, not longer: the model is better
             // off hearing it and trying something else than the chat sitting on "Waiting".
             if (response.status === 429) {
@@ -542,7 +710,7 @@ async function codeToolRequest(path, body) {
             }
             let data = null;
             try { data = await response.clone().json(); } catch (_) { await response.text(); /* not JSON */ }
-            setCodeWaiting(false);
+            setCodeWaiting(false, run);
             if (!response.ok) {
                 const message = data && (data.error || data.detail || data.message);
                 throw new Error(typeof message === 'string' ? message : 'Request failed (' + response.status + ')');
@@ -550,15 +718,15 @@ async function codeToolRequest(path, body) {
             return data;
         } catch (err) {
             if (err.name === 'AbortError' || !(err instanceof TypeError)) {
-                setCodeWaiting(false);
+                setCodeWaiting(false, run);
                 throw err;
             }
             // A busy tool has its own limit above (CODE_TOOL_BUSY_MS); anything else counts.
             if (response && response.status === 429) {
-                await waitForConnection(Math.min(attempt, 4), signal);
+                await waitForConnection(Math.min(attempt, 4), signal, run);
                 continue;
             }
-            if (!(await waitAgain(lostWaits++, signal))) {
+            if (!(await waitAgain(lostWaits++, signal, run))) {
                 throw new Error('The tool request kept failing (' + err.message + '). Try again later, or carry on without it.');
             }
         }
@@ -567,20 +735,23 @@ async function codeToolRequest(path, body) {
 
 // One streamed completion. Returns the text, reasoning and any tool calls it made.
 // `resumable`: a step of the run itself (not a summary), picked up again if the page closes.
-async function streamCodeCompletion(body, signal, onUpdate, resumable) {
+// `toolText`: an encrypted chat's (chat-tee.js): the step is sealed, its calls read from the text.
+async function streamCodeCompletion(body, signal, onUpdate, resumable, toolText, run) {
     const loggedIn = typeof isLoggedIn !== 'undefined' && isLoggedIn;
     const config = getConfig();
     const endpoint = config.api.baseUrl + (loggedIn ? config.api.chatEndpoint : config.api.anonChatEndpoint);
     const started = Date.now();
     // The page closed while this step ran: its answer was finished on the server (chat-reply.js).
-    if (resumable && typeof codeStepResume !== 'undefined' && codeStepResume) {
-        const pending = codeStepResume;
-        codeStepResume = null;
+    if (resumable && run && run.stepResume) {
+        const pending = run.stepResume;
+        run.stepResume = null;
         const held = await followReply(pending, signal);
-        if (held.ok) return readCodeStream(held, onUpdate);
+        if (held.ok) {
+            const tt = pending.encrypted ? (toolText || await conversationToolText(run)) : null;
+            return readCodeStream(held, onUpdate, tt ? tt.parser() : null);
+        }
         clearPendingReply(pending.convId, pending.replyId);
     }
-    // Code Mode never runs in an encrypted chat (chat-tee.js), so its requests are never sealed.
     for (;;) {
         const headers = { 'Content-Type': 'application/json' };
         if (loggedIn) {
@@ -589,7 +760,14 @@ async function streamCodeCompletion(body, signal, onUpdate, resumable) {
         }
         const response = await sendChatStream(endpoint, {
             method: 'POST', headers, credentials: 'same-origin', signal,
-        }, body, 'code', { kind: resumable ? 'code' : null });
+            chatId: run ? run.convId : undefined,
+        }, body, 'code', {
+            kind: resumable ? 'code' : null,
+            convId: run ? run.convId : undefined,
+            temporary: run ? run.temporary : undefined,
+            encrypted: Boolean(toolText),
+            toolText,
+        });
         // A long run can outpace the per-minute limit, and that's no reason to stop. A limit that
         // lasts longer than a couple of minutes is reported instead.
         const retryAfter = parseInt(response.headers.get('Retry-After') || '10', 10) || 10;
@@ -608,13 +786,16 @@ async function streamCodeCompletion(body, signal, onUpdate, resumable) {
             }
             if (response.status === 403) forgetCSRFToken();
             let message = 'Request failed (' + response.status + ')';
+            let body = null;
             try {
                 const err = await response.json();
+                body = err;
                 message = (err && (err.error || err.detail)) || message;
             } catch (_) { /* keep the status */ }
-            throw new Error(typeof message === 'string' ? message : JSON.stringify(message));
+            // The status and body go with it: no credit opens the way to add some (chat-topup.js).
+            throw Object.assign(new Error(typeof message === 'string' ? message : JSON.stringify(message)), { status: response.status, body });
         }
-        return readCodeStream(response, onUpdate);
+        return readCodeStream(response, onUpdate, toolText ? toolText.parser() : null);
     }
 }
 
@@ -680,11 +861,14 @@ function textToolCall(content) {
     return { id: 'text_call_' + Date.now().toString(36), type: 'function', function: { name: 'run_code', arguments: JSON.stringify(args) } };
 }
 
-async function readCodeStream(response, onUpdate) {
+// `parser`: an encrypted step's ToolTextParser: the text shown is what it passes on, and its tool
+// calls are the tagged blocks it found in the text.
+async function readCodeStream(response, onUpdate, parser) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder('utf-8');
     const out = { content: '', reasoning: '', reasoningDetails: [], toolCalls: [], finishReason: null, usage: null,
-        rest: response.headers.get('x-session-rest') };  // it got what a private session had left
+        rest: response.headers.get('x-session-rest'),  // it got what a private session had left
+        capture: response.capture || null };  // an encrypted step's, for its receipt check
     const calls = [];
     let buffer = '';
     let finished = false;
@@ -700,7 +884,10 @@ async function readCodeStream(response, onUpdate) {
         const choice = parsed.choices && parsed.choices[0];
         if (!choice) return;
         const delta = choice.delta || {};
-        if (typeof delta.content === 'string' && delta.content) out.content = mergeStreamingText(out.content, delta.content);
+        if (typeof delta.content === 'string' && delta.content) {
+            if (parser) out.content += parser.push(delta.content);
+            else out.content = mergeStreamingText(out.content, delta.content);
+        }
         const reasoning = typeof streamedReasoning === 'function' ? streamedReasoning(delta) : delta.reasoning;
         if (typeof reasoning === 'string' && reasoning) out.reasoning = mergeStreamingText(out.reasoning, reasoning);
         out.reasoningDetails = mergeReasoningDetails(out.reasoningDetails, delta.reasoning_details);
@@ -715,6 +902,9 @@ async function readCodeStream(response, onUpdate) {
         }
         if (choice.finish_reason) out.finishReason = choice.finish_reason;
         if (delta.suggest_model && typeof delta.suggest_model === 'object') out.suggestion = delta.suggest_model;
+        if (delta.served_by && typeof delta.served_by === 'object' && typeof applyFailoverSelection === 'function') {
+            applyFailoverSelection(delta.served_by);
+        }
         onUpdate(out.content, out.reasoning, null);
     };
 
@@ -734,6 +924,17 @@ async function readCodeStream(response, onUpdate) {
     if (!finished && buffer) handle(buffer);
     // The stream ended without saying it was done: the text is partial and any tool calls unusable.
     out.cut = !finished && !out.finishReason;
+    if (parser) {
+        const end = JSON.parse(parser.finish());
+        parser.free();
+        out.content += end.text;
+        const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        out.toolCalls = out.cut ? [] : end.calls.map((c, i) => ({
+            id: 'call_' + stamp + '_' + i, type: 'function',
+            function: { name: String(c.name), arguments: JSON.stringify(c.arguments === undefined ? {} : c.arguments) },
+        }));
+        return out;
+    }
     if (out.cut) calls.length = 0;
     out.toolCalls = calls.filter(Boolean).map((c, i) => Object.assign(c, { id: c.id || ('call_' + Date.now().toString(36) + '_' + i) }));
     if (!out.toolCalls.length) {
@@ -1010,7 +1211,7 @@ class CodeTurnView {
 
     runBlock(language, code) {
         const label = language === 'javascript' || language === 'js' ? 'JavaScript' : 'Python';
-        const part = { kind: 'run', label, code, output: '', cost: 0, images: 0, media: 0, pages: 0, error: null, tools: [], status: '' };
+        const part = { kind: 'run', label, code, output: '', cost: 0, images: 0, media: 0, pages: 0, imageUrls: [], htmlPages: [], error: null, tools: [], status: '' };
         this.parts.push(part);
 
         const box = el('div', 'code-run running');
@@ -1046,6 +1247,7 @@ class CodeTurnView {
             },
             image: (dataUrl) => {
                 part.images += 1;
+                part.imageUrls.push(dataUrl);
                 const img = el('img', 'code-run-image');
                 img.alt = 'Chart from the code run';
                 img.src = dataUrl;
@@ -1060,6 +1262,7 @@ class CodeTurnView {
             },
             page: (html, title) => {
                 part.pages += 1;
+                part.htmlPages.push({ html, title: title || '' });
                 this.pages.push(html);
                 mountArtifact(this.outputs, html, title);
             },
@@ -1108,8 +1311,16 @@ class CodeTurnView {
                 for (const t of p.tools || []) block.tool(t.name, t.detail, t.args).done(t.ok, t.cost, t.note, t.result);
                 if (p.output) block.output(p.output);
                 const thisPart = this.parts[this.parts.length - 1];
-                thisPart.images = p.images || 0;
-                thisPart.pages = p.pages || 0;
+                if (Array.isArray(p.imageUrls)) {
+                    for (const u of p.imageUrls) if (typeof u === 'string') block.image(u);
+                } else {
+                    thisPart.images = p.images || 0;
+                }
+                if (Array.isArray(p.htmlPages)) {
+                    for (const pg of p.htmlPages) if (pg && typeof pg.html === 'string') block.page(pg.html, pg.title || '');
+                } else {
+                    thisPart.pages = p.pages || 0;
+                }
                 block.finish({ ok: p.ok !== false && !p.error, ms: 0, error: p.error, status: p.status || (p.error ? 'Error' : 'Stopped') });
             }
         }
@@ -1207,6 +1418,8 @@ function formatRunForModel(run, toolLog, resultChars) {
 
 async function handleSandboxTool(name, args, turn, block, toolLog) {
     if (toolLog.length >= CODE_MAX_TOOL_CALLS) throw new Error('Too many tool calls in one run (' + CODE_MAX_TOOL_CALLS + ').');
+    // An encrypted chat's code gets no server-run tools: the server would see their arguments.
+    if (turn.serverToolsOff && name !== 'budget') throw new Error('Tools are not available right now.');
     const detail = summarizeToolArgs(name, args);
     if (name === 'budget') {
         return {
@@ -1222,7 +1435,7 @@ async function handleSandboxTool(name, args, turn, block, toolLog) {
         let value;
         if (name === 'web_search') {
             if (!turn.webSearch) throw new Error('Web search is not available.');
-            value = await codeToolRequest('/web_search', { query: String(args.query || '') });
+            value = await codeToolRequest('/web_search', { query: String(args.query || '') }, turn.run);
         } else if (name === 'search' || name === 'inspect' || name === 'call') {
             if (name !== 'call' && !turn.toolCatalog) throw new Error('Tools are not available right now.');
             if (name === 'call' && !turn.paidTools) {
@@ -1231,15 +1444,15 @@ async function handleSandboxTool(name, args, turn, block, toolLog) {
                     : 'Running this tool needs a signed-in Obscurify account.');
             }
             if (name === 'search') {
-                value = (await codeToolRequest('/search', { query: String(args.query || ''), limit: args.limit || 8 })).tools;
+                value = (await codeToolRequest('/search', { query: String(args.query || ''), limit: args.limit || 8 }, turn.run)).tools;
             } else if (name === 'inspect') {
-                value = await codeToolRequest('/inspect', { id: String(args.id || '') });
+                value = await codeToolRequest('/inspect', { id: String(args.id || '') }, turn.run);
             } else {
                 // No ceiling on the server: the balance is the limit, so a video render is not
                 // blocked by whatever number this client was built with. Only what the model
                 // asked for is sent.
                 const asked = Number(args.max_cost_usd);
-                value = await codeToolRequest('/call', { request_id: crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : String(Date.now()) + Math.random().toString(36).slice(2), id: String(args.id || ''), input: args.input || {}, max_cost_usd: asked > 0 ? Number(asked.toFixed(6)) : null });
+                value = await codeToolRequest('/call', { request_id: crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : String(Date.now()) + Math.random().toString(36).slice(2), id: String(args.id || ''), input: args.input || {}, max_cost_usd: asked > 0 ? Number(asked.toFixed(6)) : null }, turn.run);
                 log.cost = Number(value.cost_usd) || 0;
                 turn.addSpend(log.cost);
                 // A generated video or picture comes back as a URL that expires. Show it right
@@ -1270,21 +1483,21 @@ async function handleSandboxTool(name, args, turn, block, toolLog) {
 async function executeCodeRun(args, block, turn, signal) {
     const toolLog = [];
     // The sandbox's pages come from the server, so with no connection it keeps trying.
-    const sandbox = getCodeSandbox();
+    const sandbox = getCodeSandbox(turn.run ? turn.run.convId : undefined);
     for (let attempt = 0; ; attempt++) {
         try {
             await sandbox.ensure();
-            setCodeWaiting(false);
+            setCodeWaiting(false, turn.run);
             break;
         } catch (err) {
             sandbox.ready = null;
             if (sandbox.frame) { sandbox.frame.remove(); sandbox.frame = null; }
-            if (!(await waitAgain(attempt, signal))) {
+            if (!(await waitAgain(attempt, signal, turn.run))) {
                 throw new Error('The code sandbox would not start (' + ((err && err.message) || 'no answer') + '). Reloading the page restarts it.');
             }
         }
     }
-    const run = await getCodeSandbox().run(args.language, args.code, {
+    const run = await sandbox.run(args.language, args.code, {
         signal,
         onOutput: (text, stream) => block.output(text, stream),
         onStatus: (text) => block.status(text),
@@ -1398,32 +1611,32 @@ function compactionTail(trace, maxTokens) {
 }
 
 // One step of the model, retried with the tool results it has: nothing runs or is paid for again.
-async function completeStep(body, signal, segment, resumable) {
+async function completeStep(body, signal, segment, resumable, toolText, run) {
     let waited = 0;
     for (let attempt = 0; ; ) {
         try {
             const res = await streamCodeCompletion(body, signal, (content, reasoning, note) => {
                 if (content || reasoning || note) segment.render(content && content.slice(0, dsmlStart(content) ?? undefined), reasoning, note);
-            }, resumable);
+            }, resumable, toolText, run);
             if (res.cut) {
                 const err = new Error('The connection dropped.');
                 err.partial = res.content;
                 throw err;
             }
-            setCodeWaiting(false);
+            setCodeWaiting(false, run);
             return res;
         } catch (err) {
-            if (err.name === 'AbortError' || (signal && signal.aborted)) { setCodeWaiting(false); throw err; }
+            if (err.name === 'AbortError' || (signal && signal.aborted)) { setCodeWaiting(false, run); throw err; }
             // Offline: wait for the connection for as long as it takes. But when the server is
             // reachable and the same request keeps failing (a 502/503/504, a stream that ends
             // early), waiting forever left a chat stuck on "Waiting for Obscurify" with nothing to
             // do about it; after CODE_MAX_LOST_WAITS it stops and says so, with Continue.
             const lost = err instanceof TypeError || /connection dropped|Request failed \(50[234]\)/.test(err.message);
             if (lost) {
-                if (await waitAgain(waited++, signal)) continue;
+                if (await waitAgain(waited++, signal, run)) continue;
                 throw new Error('Obscurify kept failing to answer this chat (' + (err.message || 'no answer') + '). Your chat is kept: press Continue to try again, or switch models.');
             }
-            setCodeWaiting(false);
+            setCodeWaiting(false, run);
             if (attempt >= CODE_MAX_RETRIES || !worthRetrying(err.message)) throw err;
             attempt++;
             await new Promise((r) => setTimeout(r, 1500 * attempt));
@@ -1431,11 +1644,10 @@ async function completeStep(body, signal, segment, resumable) {
     }
 }
 
-// The note under an answer that stopped short, and its Continue button.
-function showInterrupted(responseElement, reason) {
+// Continue button under an answer that stopped short.
+function showInterrupted(responseElement) {
     responseElement.querySelectorAll('.code-turn-interrupted').forEach((n) => n.remove());
     const box = el('div', 'code-turn-interrupted');
-    box.append(el('p', '', 'Stopped early: ' + reason + ' Everything so far is kept.'));
     const go = el('button', 'code-turn-continue', 'Continue');
     go.type = 'button';
     go.addEventListener('click', () => continueCodeTurn(responseElement));
@@ -1444,42 +1656,69 @@ function showInterrupted(responseElement, reason) {
 }
 
 // Picks up the last answer from what it got done, instead of asking again from the start.
-async function continueCodeTurn(responseElement) {
-    const from = messages[messages.length - 1];
-    if (isGeneratingResponse || !from || !from.interrupted) return;
-    if (!codeModeActive()) {
-        const note = responseElement.querySelector('.code-turn-interrupted p');
-        if (note) note.textContent = 'Turn tools on and pick a model with tools to continue.';
-        return;
-    }
-    messages.pop();
+async function continueCodeTurn(responseElement, explicitRun) {
+    const run = explicitRun || {
+        convId: currentConversationId || generateConversationId(),
+        temporary: Boolean(temporaryChat),
+        messages,
+        compaction: conversationCompaction,
+        toolTag: conversationToolTag,
+        settings: Object.assign({}, chatSettings),
+        model: modelSelect.value,
+        isLocal: false,
+        localModel: null,
+        encrypted: typeof encryptedActive === 'function' && encryptedActive(),
+        abortController: new AbortController(),
+        detachedDom: document.createDocumentFragment(),
+        waiting: false,
+        createdAt: Date.now(),
+    };
+    const from = run.messages[run.messages.length - 1];
+    if (activeRuns.has(run.convId) || !from || !from.interrupted) return;
+    if (!codeModeActiveFor(run.model, false)) return;
+    run.messages.pop();
     responseElement.querySelectorAll('.code-turn-interrupted').forEach((n) => n.remove());
-    isGeneratingResponse = true;
-    currentAbortController = new AbortController();
-    updateActionButton(true);
-    submitButton.classList.add('loading');
+    activeRuns.set(run.convId, run);
+    if (currentConversationId === run.convId) syncActiveViewControls();
+    else renderConversationsList();
     try {
-        await runCodeTurn({ model: modelSelect.value, uniqueId: responseElement.id, responseElement, from });
+        await runCodeTurn({ model: run.model, uniqueId: responseElement.id, responseElement, from, run });
     } finally {
-        isGeneratingResponse = false;
-        submitButton.classList.remove('loading');
-        currentAbortController = null;
-        updateActionButton(false);
-        saveCurrentConversation();
-        renderConversationsList();
+        activeRuns.delete(run.convId);
+        if (typeof saveRunConversation === 'function') saveRunConversation(run);
+        if (currentConversationId === run.convId) syncActiveViewControls();
+        else renderConversationsList();
     }
 }
 
-async function runCodeTurn({ model, uniqueId, responseElement, from }) {
-    const signal = currentAbortController ? currentAbortController.signal : undefined;
+async function runCodeTurn({ model, uniqueId, responseElement, from, run }) {
+    const activeRun = run || {
+        convId: currentConversationId,
+        temporary: Boolean(temporaryChat),
+        messages,
+        compaction: conversationCompaction,
+        toolTag: conversationToolTag,
+        settings: Object.assign({}, chatSettings),
+        model,
+        encrypted: typeof encryptedActive === 'function' && encryptedActive(),
+        abortController: currentAbortController || new AbortController(),
+    };
+    const targetMessages = activeRun.messages;
+    const signal = activeRun.abortController ? activeRun.abortController.signal : undefined;
     // The loading dots write into the reply element; the turn view owns it from here.
     clearInterval(loadInterval);
     responseElement.style.color = '';
-    const previous = messages[messages.length - 2];
+    const previous = targetMessages[targetMessages.length - 2];
+    // Encrypted (chat-tee.js): every step sealed, tool calls written in the encrypted text with
+    // this chat's tag (made and saved now, before the first request).
+    const encrypted = Boolean(activeRun.encrypted);
+    const serverToolsOff = encrypted && !ENCRYPTED_SERVER_TOOLS && !sealedToolsAvailable();
     // What this reply may use, fixed for the whole reply.
     const useCode = codeOn();
-    const useTools = toolsOn();
+    const useTools = !serverToolsOff && (!separateSwitches() ? !toolsSwitchedOff() : (!toolsSwitchedOff() && codeServer.direct_tools.length > 0));
+    const toolText = encrypted ? await conversationToolText(activeRun) : null;
     const turn = {
+        run: activeRun,
         paidTools: useTools && Boolean(codeServer.paid_tools),
         webSearch: useTools && Boolean(codeServer.web_search),
         toolCatalog: useTools && Boolean(codeServer.tool_catalog),
@@ -1488,27 +1727,30 @@ async function runCodeTurn({ model, uniqueId, responseElement, from }) {
         spent: (from && Number(from.spent)) || 0,
         addSpend(usd) {
             this.spent += usd;
-            if (window.PrivateSessions) PrivateSessions.noteCost(usd).catch(() => {});
+            if (window.PrivateSessions) PrivateSessions.noteCost(usd, { chat: activeRun.convId }).catch(() => {});
         },
         // Tokens in the last step, for deciding when to compact; null means estimate from the text.
         used: (from ? from.used : (previous && previous.role === 'assistant' ? previous.used : null)) ?? null,
-        compactFailures: 0,
+        // Not in an encrypted chat: the summary would have to be read by the server.
+        compactFailures: encrypted ? CODE_COMPACT_MAX_FAILURES : 0,
+        overflowTried: encrypted,
+        serverToolsOff,
         fedBack: 0,
         repairs: 0,
         promptTokens: 0,
         cachedTokens: 0,
     };
     // The person's own instructions follow ours, in the one system message.
-    const userSystem = userSystemPrompt();
+    const userSystem = userSystemPrompt(activeRun.settings);
     const ours = separateSwitches()
         ? codeServer.prompts[useCode && useTools ? 'code_tools' : (useCode ? 'code' : 'tools')]
         : codeServer.system_prompt;
     const system = userSystem ? ours + '\n\nThe user\'s instructions:\n' + userSystem : ours;
-    const modelTools = separateSwitches()
+    const modelTools = (separateSwitches()
         ? [].concat(useCode ? [codeServer.run_code_tool] : [], useTools ? codeServer.direct_tools : [])
-        : [codeServer.run_code_tool];
+        : [codeServer.run_code_tool]).filter((t) => !turn.serverToolsOff || t.function.name === 'run_code');
     const toolNames = modelTools.map((t) => t.function.name);
-    let history = [{ role: 'system', content: system }].concat(toApiMessages(messages, model, { tools: true }));
+    let history = [{ role: 'system', content: system }].concat(toApiMessages(targetMessages, model, { tools: true, compaction: activeRun.compaction }));
     let trace = from ? traceForApi(from.trace, from.model === model) : [];
     // Continuing: the work so far stays in the same fold, and the new work goes on after it.
     const view = from && responseElement._turnView ? responseElement._turnView : new CodeTurnView(responseElement, Boolean(from));
@@ -1521,18 +1763,43 @@ async function runCodeTurn({ model, uniqueId, responseElement, from }) {
     const display = () => [from && from.display, view.markdown()].filter(Boolean).join('\n\n');
     const answerOnly = (text) => { if (typeof answerTextStore !== 'undefined') answerTextStore[uniqueId] = text || ''; };
     const label = model.includes('/') ? model.split('/').pop() : model;
+    const headerLabel = responseElement.closest && responseElement.closest('.message')?.querySelector('.message-header strong');
+    if (headerLabel) headerLabel.textContent = label + ':';
     let steps = from
         ? (Number.isInteger(from.steps) ? from.steps : trace.filter((m) => m.tool_calls).length)
         : 0;
     const progress = () => ({ spent: turn.spent, steps, used: turn.used });
+    const earlierTee = from && from.tee && Array.isArray(from.tee.steps)
+        ? from.tee.steps.concat(Array.from({ length: Math.max(0, (Number(from.tee.sealed) || 0) - from.tee.steps.length) },
+            () => ({ receipt: '', model, encrypted: true, verified: false, failed: '', checks: [] })))
+        : [];
+    const teeChecks = [];
+    const teeDone = [];
+    const teeSoFar = () => (earlierTee.length + teeChecks.length
+        ? { tee: { status: 'pending', steps: earlierTee.concat(teeDone.filter(Boolean)), encrypted: true, sealed: earlierTee.length + teeChecks.length } }
+        : {});
+    const checkStep = (capture) => {
+        if (!capture || typeof verifyTeeCapture !== 'function') return;
+        const i = teeChecks.length;
+        teeChecks.push(verifyTeeCapture(capture).then((r) => { teeDone[i] = r; return r; }));
+    };
+    const showChecks = (message) => {
+        if (teeChecks.length && typeof verifyReplyInBackground === 'function') {
+            verifyReplyInBackground(message, responseElement, teeChecks, earlierTee, activeRun.convId, activeRun.temporary);
+        }
+    };
     const stoppedMessage = (reason, partial) => ({
-        role: 'assistant', content: partial || '', display: display(), trace: trace.slice(), model, modelLabel: label, interrupted: reason, ...progress(), ...work(),
+        role: 'assistant', content: partial || '', display: display(), trace: trace.slice(), model, modelLabel: label, interrupted: reason, ...progress(), ...work(), ...teeSoFar(),
     });
-    // On disk after every step: a closed page comes back to this, with Continue.
+    // On disk after every step without mutating `activeRun.messages` in place: a closed page comes back to this.
     const checkpoint = () => {
-        messages.push(stoppedMessage('The page closed before this finished.'));
-        saveCurrentConversation();
-        messages.pop();
+        const snapshot = targetMessages.concat([stoppedMessage('The page closed before this finished.')]);
+        if (typeof saveRunConversation === 'function') saveRunConversation(activeRun, snapshot);
+        else {
+            targetMessages.push(snapshot[snapshot.length - 1]);
+            saveCurrentConversation();
+            targetMessages.pop();
+        }
     };
     // Every Code Mode request, summaries too, reports its usage. The cost is what was charged, cache discount included.
     const recordCost = (res) => {
@@ -1547,7 +1814,7 @@ async function runCodeTurn({ model, uniqueId, responseElement, from }) {
         stream: true,
         stream_options: { include_usage: true },
         tools: modelTools,
-    }, samplingParams());
+    }, samplingParams(activeRun.settings));
 
     // Asks for a summary and restarts the history from it. False if that didn't work: the caller
     // carries on appending. `overflow`: the model already refused this history as too long.
@@ -1560,7 +1827,9 @@ async function runCodeTurn({ model, uniqueId, responseElement, from }) {
         const big = overflow || (typeof compactTokens === 'function' && compactTokens(prefix) > modelContext(model) * 0.5);
         if (big && typeof summarizeForCompaction === 'function') {
             try {
-                summary = await summarizeForCompaction(model, prefix, signal);
+                summary = await summarizeForCompaction(model, prefix, signal, undefined, {
+                    request: (m, p, s) => compactRequest(m, p, s, activeRun.convId),
+                });
             } catch (err) {
                 note.drop();
                 if (err.name === 'AbortError') throw err;
@@ -1572,7 +1841,7 @@ async function runCodeTurn({ model, uniqueId, responseElement, from }) {
             body.messages = prefix.concat([{ role: 'user', content: CODE_COMPACT_PROMPT }]);
             let res;
             try {
-                res = await completeStep(body, signal, { render: () => {} });
+                res = await completeStep(body, signal, { render: () => {} }, false, null, activeRun);
             } catch (err) {
                 note.drop();
                 if (err.name === 'AbortError' || err instanceof TypeError || /connection dropped/.test(err.message)) throw err;
@@ -1589,11 +1858,15 @@ async function runCodeTurn({ model, uniqueId, responseElement, from }) {
         }
         const context = modelContext(model);
         // The latest real user message stays verbatim, images and all, unless it's too big to keep.
-        const lastIndex = messages.length - 1;
-        const last = messages[lastIndex];
+        const lastIndex = targetMessages.length - 1;
+        const last = targetMessages[lastIndex];
         const keepsUser = last && last.role === 'user' && estimateTokens([last]) < context * CODE_COMPACT_KEEP;
-        conversationCompaction = { summary, through: keepsUser ? lastIndex : messages.length };
-        history = [history[0]].concat(toApiMessages(messages, model, { tools: true }));
+        const nextCompaction = { summary, through: keepsUser ? lastIndex : targetMessages.length };
+        activeRun.compaction = nextCompaction;
+        if (typeof currentConversationId !== 'undefined' && currentConversationId === activeRun.convId) {
+            conversationCompaction = nextCompaction;
+        }
+        history = [history[0]].concat(toApiMessages(targetMessages, model, { tools: true, compaction: activeRun.compaction }));
         trace = compactionTail(trace, context * CODE_COMPACT_KEEP);
         turn.used = null;
         note.keep('Compacted earlier work to save context');
@@ -1618,7 +1891,7 @@ async function runCodeTurn({ model, uniqueId, responseElement, from }) {
             body.messages = history.concat(trace);
             if (lastStep) body.tool_choice = 'none';
             try {
-                res = await completeStep(body, signal, segment, true);
+                res = await completeStep(body, signal, segment, true, toolText, activeRun);
                 break;
             } catch (err) {
                 if (err.name === 'AbortError') throw err;
@@ -1640,11 +1913,19 @@ async function runCodeTurn({ model, uniqueId, responseElement, from }) {
             }
         }
         recordCost(res);
+        checkStep(res.capture);
         const u = res.usage;
         turn.used = u && Number.isFinite(Number(u.prompt_tokens)) ? Number(u.prompt_tokens) + (Number(u.completion_tokens) || 0) : null;
-        const runs = res.toolCalls.filter(Boolean);
+        let runs = res.toolCalls.filter(Boolean);
+        // Encrypted: a call the parser couldn't read comes back as invalid_tool_call, whose error
+        // goes to the model as the result so it writes it again (CODE_MAX_REPAIRS times; after
+        // that, or on the last step, the reply is taken as the answer).
+        if (toolText && runs.length > 0 && runs.every((c) => c.function.name === INVALID_TOOL_CALL)) {
+            if (turn.repairs >= CODE_MAX_REPAIRS || lastStep) runs = [];
+            else turn.repairs++;
+        }
         // A tool call it wrote out but nobody can read: back to the model to make it properly.
-        if (runs.length === 0 && writtenCall(res.content) && turn.repairs < CODE_MAX_REPAIRS && !lastStep) {
+        if (!toolText && runs.length === 0 && writtenCall(res.content) && turn.repairs < CODE_MAX_REPAIRS && !lastStep) {
             turn.repairs++;
             steps += 1;
             segment.drop();
@@ -1660,6 +1941,7 @@ async function runCodeTurn({ model, uniqueId, responseElement, from }) {
         if (refused && runs.length === 0 && !res.content.trim()) res.content = '*The model declined to answer this.*';
         if (res.finishReason === 'length' && runs.length === 0 && res.rest) {
             res.content += (res.content ? '\n\n' : '') + BALANCE_ENDED;
+            if (typeof showOutOfCredit === 'function') showOutOfCredit(outOfCredit(402, {}) || 'top_up', BALANCE_ENDED.replace(/\*/g, ''), '');
         }
         if (refused && res.suggestion && typeof showRefusalSuggestion === 'function') {
             showRefusalSuggestion(responseElement, res.suggestion, null);
@@ -1681,7 +1963,12 @@ async function runCodeTurn({ model, uniqueId, responseElement, from }) {
         for (const call of runs) {
             let result;
             const name = call.function.name;
-            if (!toolNames.includes(name)) {
+            if (toolText && name === INVALID_TOOL_CALL) {
+                let bad = null;
+                try { bad = JSON.parse(call.function.arguments); } catch (_) { /* no detail */ }
+                result = String((bad && bad.error) || 'That tool call could not be read, so nothing ran. Write it again.')
+                    + (bad && bad.raw ? '\n\nWhat was written:\n' + bad.raw : '');
+            } else if (!toolNames.includes(name)) {
                 result = 'There is no tool named "' + name + '". The tools are: ' + toolNames.join(', ') + '.';
             } else if (name !== 'run_code') {
                 toolBlock = toolBlock || view.toolBlock();
@@ -1710,11 +1997,13 @@ async function runCodeTurn({ model, uniqueId, responseElement, from }) {
         const reason = err.name === 'AbortError' ? 'you stopped it.' : sanitizeErrorMessage(err.message);
         view.finish();
         const stopped = stoppedMessage(reason, partial);
-        messages.push(stopped);
-        rawContentStore[uniqueId] = messages[messages.length - 1].display;
+        targetMessages.push(stopped);
+        rawContentStore[uniqueId] = targetMessages[targetMessages.length - 1].display;
         answerOnly(partial);
         showInterrupted(responseElement, reason);
-        saveCurrentConversation();
+        if (typeof saveRunConversation === 'function') saveRunConversation(activeRun);
+        else saveCurrentConversation();
+        showChecks(stopped);
         return;
     }
 
@@ -1733,6 +2022,7 @@ async function runCodeTurn({ model, uniqueId, responseElement, from }) {
         ...work(),
     };
     if (finalReasoningDetails.length) assistantMessage.reasoning_details = finalReasoningDetails;
-    messages.push(assistantMessage);
+    targetMessages.push(assistantMessage);
+    showChecks(assistantMessage);
 }
 

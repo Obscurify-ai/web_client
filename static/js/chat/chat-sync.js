@@ -298,7 +298,7 @@
         const L = local.messages || [];
         const R = remote.messages || [];
         let out;
-        if (isPrefix(R, L)) out = Object.assign({}, remote, { messages: L, compaction: local.compaction });
+        if (isPrefix(R, L)) out = Object.assign({}, remote, { messages: L, compaction: local.compaction, toolTag: local.toolTag || remote.toolTag });
         else if (isPrefix(L, R)) out = Object.assign({}, remote);
         else return { conv: remote, copy: Object.assign({}, local, { id: 'conv-' + Date.now() + '-' + Math.random().toString(16).slice(2, 8) }) };
         for (const f of META_FIELDS) {

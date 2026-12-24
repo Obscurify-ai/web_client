@@ -49,130 +49,261 @@ function getConversationTitle(messages) {
     return text.length > 40 ? text.slice(0, 40) + '...' : text || 'New conversation';
 }
 
-function saveCurrentConversation() {
-    if (messages.length === 0 || temporaryChat) return;
+function saveRunConversation(run, messagesOverride) {
+    if (!run || !run.convId) return;
+    const msgs = messagesOverride || run.messages;
+    if (!Array.isArray(msgs) || msgs.length === 0) return;
+
+    const now = Date.now();
+    const messagesCopy = JSON.parse(JSON.stringify(msgs));
+    const settingsCopy = run.settings && Object.keys(run.settings).length ? Object.assign({}, run.settings) : undefined;
+
+    if (run.temporary) {
+        tempConversations.set(run.convId, {
+            id: run.convId,
+            title: getConversationTitle(messagesCopy),
+            model: run.model,
+            messages: messagesCopy,
+            compaction: run.compaction || undefined,
+            toolTag: run.toolTag || undefined,
+            settings: settingsCopy,
+            createdAt: run.createdAt || now,
+            updatedAt: now,
+            temp: true,
+        });
+        renderConversationsList();
+        return;
+    }
 
     const conversations = getConversations();
-    const now = Date.now();
-
-    // Deep copy messages to avoid reference issues
-    const messagesCopy = JSON.parse(JSON.stringify(messages));
-
-    if (currentConversationId) {
-        // Update existing conversation
-        let index = conversations.findIndex(c => c.id === currentConversationId);
-        const stored = index !== -1 ? conversations[index] : null;
-        if (stored && currentConversationSeen !== null && JSON.stringify(stored.messages) !== currentConversationSeen
-            && !messagesStartWith(messagesCopy, stored.messages)) {
-            if (messagesStartWith(stored.messages, messagesCopy)) {
-                // Nothing new here: the stored chat is ahead. Keep it and show it.
+    let targetId = run.convId;
+    let index = conversations.findIndex(c => c.id === targetId);
+    const stored = index !== -1 ? conversations[index] : null;
+    if (stored && currentConversationId === targetId && currentConversationSeen !== null
+        && JSON.stringify(stored.messages) !== currentConversationSeen
+        && !messagesStartWith(messagesCopy, stored.messages)) {
+        if (messagesStartWith(stored.messages, messagesCopy)) {
+            if (!activeRuns.has(targetId)) {
                 currentConversationSeen = JSON.stringify(stored.messages);
-                setTimeout(() => loadConversation(stored.id), 0);
-                return;
+                setTimeout(() => { if (currentConversationId === targetId) loadConversation(stored.id); }, 0);
             }
-            // Changed elsewhere while this tab added to it: keep theirs, save ours as a copy.
-            const copy = Object.assign({}, stored, { id: generateConversationId(), messages: messagesCopy, createdAt: now, updatedAt: now });
-            conversations.unshift(copy);
-            currentConversationId = copy.id;
-            index = 0;
+            return;
         }
-        if (index !== -1) {
-            conversations[index].messages = messagesCopy;
-            conversations[index].compaction = conversationCompaction || undefined;
-            if (!conversations[index].titleSet && !conversations[index].autoTitle) {
-                conversations[index].title = getConversationTitle(messages);
-            }
-            conversations[index].model = isLocalMode && activeLocalModel ? `local:${activeLocalModel}` : modelSelect.value;
-            conversations[index].settings = Object.keys(chatSettings).length ? Object.assign({}, chatSettings) : undefined;
-            conversations[index].updatedAt = now;
+        const copy = Object.assign({}, stored, { id: generateConversationId(), messages: messagesCopy, createdAt: now, updatedAt: now });
+        conversations.unshift(copy);
+        if (currentConversationId === targetId) currentConversationId = copy.id;
+        targetId = copy.id;
+        run.convId = targetId;
+        index = 0;
+    }
+    if (index !== -1) {
+        conversations[index].messages = messagesCopy;
+        conversations[index].compaction = run.compaction || undefined;
+        conversations[index].toolTag = run.toolTag || undefined;
+        if (!conversations[index].titleSet && !conversations[index].autoTitle) {
+            conversations[index].title = getConversationTitle(messagesCopy);
         }
+        conversations[index].model = run.model;
+        conversations[index].settings = settingsCopy;
+        conversations[index].updatedAt = now;
     } else {
-        // Create new conversation
-        currentConversationId = generateConversationId();
         conversations.unshift({
-            id: currentConversationId,
-            title: getConversationTitle(messages),
-            model: isLocalMode && activeLocalModel ? `local:${activeLocalModel}` : modelSelect.value,
+            id: targetId,
+            title: getConversationTitle(messagesCopy),
+            model: run.model,
             messages: messagesCopy,
-            compaction: conversationCompaction || undefined,
-            settings: Object.keys(chatSettings).length ? Object.assign({}, chatSettings) : undefined,
-            createdAt: now,
-            updatedAt: now
+            compaction: run.compaction || undefined,
+            toolTag: run.toolTag || undefined,
+            settings: settingsCopy,
+            createdAt: run.createdAt || now,
+            updatedAt: now,
         });
     }
 
     saveConversations(conversations);
-    currentConversationSeen = JSON.stringify(messagesCopy);
-    localStorage.setItem(CURRENT_CONV_KEY, currentConversationId);
+    if (currentConversationId === targetId) {
+        currentConversationSeen = JSON.stringify(messagesCopy);
+        localStorage.setItem(CURRENT_CONV_KEY, targetId);
+    }
     renderConversationsList();
-    if (typeof ChatTitles !== 'undefined' && currentConversationId) {
-        const cid = currentConversationId;
+    if (typeof ChatTitles !== 'undefined' && targetId && !messagesOverride) {
+        const cid = targetId;
         setTimeout(() => {
-            if (!isGeneratingResponse) ChatTitles.maybeTitle(cid);
+            if (!activeRuns.has(cid)) ChatTitles.maybeTitle(cid);
         }, 120);
     }
 }
 
-// An answer that is still streaming appends to the global `messages` and is saved under
-// whichever chat is current when it ends. Switching chats meanwhile put it into the chat
-// switched to and marked that one active. So a switch stops the answer first and saves it,
-// partial, to its own chat (where it keeps its Continue button), then switches.
-async function finishAnswerBeforeSwitch() {
-    if (!isGeneratingResponse) return;
-    if (currentAbortController) {
-        try { currentAbortController.abort(); } catch (_e) { /* noop */ }
+function saveCurrentConversation() {
+    if (messages.length === 0) return;
+    if (currentConversationId && activeRuns.has(currentConversationId)) {
+        const run = activeRuns.get(currentConversationId);
+        run.compaction = conversationCompaction;
+        run.toolTag = conversationToolTag;
+        run.settings = Object.assign({}, chatSettings);
+        saveRunConversation(run);
+        return;
     }
-    const deadline = Date.now() + 3000;
-    while (isGeneratingResponse && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 50));
+    if (temporaryChat) {
+        if (!currentConversationId) currentConversationId = 'temp-' + generateConversationId();
+        saveRunConversation({
+            convId: currentConversationId,
+            temporary: true,
+            messages,
+            compaction: conversationCompaction,
+            toolTag: conversationToolTag,
+            settings: chatSettings,
+            model: isLocalMode && activeLocalModel ? `local:${activeLocalModel}` : modelSelect.value,
+        });
+        return;
     }
-    saveCurrentConversation();
-    // Aborted: whatever is left of it no longer counts as running, so the switch goes ahead.
-    isGeneratingResponse = false;
+    if (!currentConversationId) currentConversationId = generateConversationId();
+    saveRunConversation({
+        convId: currentConversationId,
+        temporary: false,
+        messages,
+        compaction: conversationCompaction,
+        toolTag: conversationToolTag,
+        settings: chatSettings,
+        model: isLocalMode && activeLocalModel ? `local:${activeLocalModel}` : modelSelect.value,
+    });
+}
+
+// Keep the currently visible chat's DOM (and latest metadata) off-screen when switching away so
+// background streams keep updating their own elements without touching whichever chat is open.
+function stashCurrentViewDom() {
+    if (!currentConversationId) return;
+    const run = activeRuns.get(currentConversationId);
+    if (run) {
+        run.compaction = conversationCompaction;
+        run.toolTag = conversationToolTag;
+        run.settings = Object.assign({}, chatSettings);
+        if (!run.detachedDom) run.detachedDom = document.createDocumentFragment();
+        while (responseList.firstChild) run.detachedDom.appendChild(responseList.firstChild);
+        return;
+    }
+    if (temporaryChat) {
+        if (messages.length > 0) {
+            tempConversations.set(currentConversationId, {
+                id: currentConversationId,
+                title: getConversationTitle(messages),
+                model: isLocalMode && activeLocalModel ? `local:${activeLocalModel}` : modelSelect.value,
+                messages: JSON.parse(JSON.stringify(messages)),
+                compaction: conversationCompaction || undefined,
+                toolTag: conversationToolTag || undefined,
+                settings: Object.keys(chatSettings).length ? Object.assign({}, chatSettings) : undefined,
+                updatedAt: Date.now(),
+                temp: true,
+            });
+        } else {
+            tempConversations.delete(currentConversationId);
+        }
+    }
+}
+
+function conversationModelId(conversation) {
+    if (!conversation) return '';
+    if (conversation.model) return conversation.model;
+    const msgs = conversation.messages || [];
+    for (let i = msgs.length - 1; i >= 0; i--) {
+        if (msgs[i] && msgs[i].model) return msgs[i].model;
+    }
+    return '';
 }
 
 function applyConversationModel(conversation) {
-    if (!conversation || !conversation.model || conversation.model.startsWith('local:')) {
+    const convModel = conversationModelId(conversation);
+    if (!convModel || convModel.startsWith('local:')) {
         return false;
     }
-    // Sync provider dropdown to show the conversation's provider
     const providerSelect = document.getElementById('provider-select');
-    const modelData = _allModels.find(m => m.id === conversation.model);
+    const modelData = _allModels.find(m => m.id === convModel);
     if (modelData && providerSelect) {
-        const provider = extractProvider(modelData.name);
-        providerSelect.value = provider || '';
+        const msgs = Array.isArray(conversation && conversation.messages) ? conversation.messages : [];
+        const savedProvider = ([...msgs].reverse().find(m => m && m.provider) || {}).provider || '';
+        const providers = typeof modelProviders === 'function'
+            ? modelProviders(modelData)
+            : (extractProvider(modelData.name) ? [extractProvider(modelData.name)] : []);
+        const chosen = savedProvider && providers.includes(savedProvider)
+            ? savedProvider
+            : (providers.length === 1 ? providers[0] : '');
+        providerSelect.value = chosen;
         populateModelDropdown(providerSelect.value);
     }
-    const selector = `option[value="${CSS.escape(conversation.model)}"]:not(:disabled)`;
+    const selector = `option[value="${CSS.escape(convModel)}"]:not(:disabled)`;
     if (modelSelect.querySelector(selector)) {
-        modelSelect.value = conversation.model;
+        if (modelSelect.value !== convModel) {
+            modelSelect.value = convModel;
+            modelSelect.dispatchEvent(new Event('change'));
+        }
+        if (typeof renderModelPicker === 'function') renderModelPicker();
         return true;
     }
     return false;
 }
 
 function loadConversation(conversationId, jump) {
-    if (isGeneratingResponse) {
-        finishAnswerBeforeSwitch().then(() => loadConversation(conversationId, jump));
+    if (conversationId === currentConversationId && activeRuns.has(conversationId)) {
+        closeSidebar();
         return;
     }
-    // Opening a saved chat leaves the temporary one, which is dropped.
-    if (temporaryChat && typeof setTemporaryChat === 'function') setTemporaryChat(false, false);
-    const conversation = chatStore.get(conversationId);
+    stashCurrentViewDom();
 
+    const liveRun = activeRuns.get(conversationId);
+    if (liveRun) {
+        if (typeof setTemporaryChat === 'function') setTemporaryChat(Boolean(liveRun.temporary), false);
+        else temporaryChat = Boolean(liveRun.temporary);
+        currentConversationId = conversationId;
+        if (!liveRun.temporary) localStorage.setItem(CURRENT_CONV_KEY, conversationId);
+        conversationCompaction = liveRun.compaction || null;
+        conversationToolTag = liveRun.toolTag || null;
+        setChatSettings(liveRun.settings || {});
+        if (liveRun.model && !liveRun.isLocal) {
+            applyConversationModel({ model: liveRun.model, messages: liveRun.messages });
+            updateModelDisplayName();
+        }
+        messages = liveRun.messages;
+        currentConversationSeen = JSON.stringify(liveRun.messages);
+        responseList.innerHTML = '';
+        if (liveRun.detachedDom) responseList.appendChild(liveRun.detachedDom);
+        if (typeof enterChatMode === 'function') {
+            enterChatMode(true);
+        } else {
+            document.getElementById('response-list').style.display = 'block';
+            document.getElementById('welcome-message').style.display = 'none';
+        }
+        responseList.style.display = 'block';
+        switchToChatInputs();
+        syncActiveViewControls();
+        renderConversationsList();
+        closeSidebar();
+        if (typeof chatFollow !== 'undefined') chatFollow.start();
+        if (jump && (jump.msgIdx !== null && jump.msgIdx !== undefined || jump.find)) {
+            scrollToMatchedMessage(jump);
+        }
+        return;
+    }
+
+    const tempConv = tempConversations.get(conversationId);
+    const conversation = tempConv || chatStore.get(conversationId);
     if (!conversation) return;
+
+    if (typeof setTemporaryChat === 'function') setTemporaryChat(Boolean(tempConv), false);
+    else temporaryChat = Boolean(tempConv);
 
     // Clear current UI
     responseList.innerHTML = '';
     responseList.style.display = 'none';
     messages = [];
     conversationCompaction = conversation.compaction || null;
+    conversationToolTag = conversation.toolTag || null;
     setChatSettings(conversation.settings || {});
     currentConversationId = conversationId;
-    localStorage.setItem(CURRENT_CONV_KEY, conversationId);
+    if (!tempConv) localStorage.setItem(CURRENT_CONV_KEY, conversationId);
 
     // Set the model if available
-    if (conversation.model) {
+    const convModel = conversationModelId(conversation);
+    if (convModel) {
         applyConversationModel(conversation);
         updateModelDisplayName();
     }
@@ -183,14 +314,14 @@ function loadConversation(conversationId, jump) {
 
     // Fallback model label for older conversations without per-message labels
     let fallbackModelLabel = null;
-    if (conversation.model) {
-        if (conversation.model.startsWith('local:')) {
-            const localModelId = conversation.model.replace('local:', '');
+    if (convModel) {
+        if (convModel.startsWith('local:')) {
+            const localModelId = convModel.replace('local:', '');
             fallbackModelLabel = getLocalModelDisplayName(localModelId) + ' (Local)';
         } else {
-            fallbackModelLabel = conversation.model.includes('/')
-                ? conversation.model.split('/').pop()
-                : conversation.model;
+            fallbackModelLabel = convModel.includes('/')
+                ? convModel.split('/').pop()
+                : convModel;
         }
     }
 
@@ -230,7 +361,7 @@ function loadConversation(conversationId, jump) {
                 if (typeof setWebSearchRegistry === 'function') setWebSearchRegistry(msg.searches);
                 renderMarkdownIntoElement(responseElement, content);
             }
-            if (typeof attachHtmlPreviews === 'function') attachHtmlPreviews(responseElement);
+            if (typeof attachHtmlPreviews === 'function') attachHtmlPreviews(responseElement, responseElement._turnView && responseElement._turnView.pages);
             if (msg.interrupted && idx === messages.length - 1 && typeof showInterrupted === 'function') {
                 responseElement.classList.add('code-turn');
                 showInterrupted(responseElement, msg.interrupted);
@@ -254,13 +385,14 @@ function loadConversation(conversationId, jump) {
 
     renderConversationsList();
     closeSidebar();
+    syncActiveViewControls();
     if (typeof renderSavedTeeChips === 'function') renderSavedTeeChips();
     if (typeof encryptedActive === 'function' && encryptedActive() && typeof pickEncryptedModel === 'function') pickEncryptedModel();
     if (jump && (jump.msgIdx !== null && jump.msgIdx !== undefined || jump.find)) {
         scrollToMatchedMessage(jump);
     }
     // An answer still running when this chat was last open is finished now (chat-reply.js).
-    if (typeof resumePendingReply === 'function') setTimeout(resumePendingReply, 0);
+    if (!tempConv && typeof resumePendingReply === 'function') setTimeout(() => resumePendingReply(conversationId), 0);
 }
 
 function scrollToMatchedMessage(jump) {
@@ -289,6 +421,12 @@ function scrollToMatchedMessage(jump) {
 function deleteConversation(conversationId, event) {
     if (event) event.stopPropagation();
 
+    const running = activeRuns.get(conversationId);
+    if (running) {
+        try { running.abortController.abort(); } catch (_e) { /* noop */ }
+        activeRuns.delete(conversationId);
+    }
+    tempConversations.delete(conversationId);
     chatStore.remove(conversationId);
 
     // If deleting current conversation, start fresh
@@ -300,15 +438,13 @@ function deleteConversation(conversationId, event) {
 }
 
 function startNewConversation(options = {}) {
-    if (isGeneratingResponse) {
-        finishAnswerBeforeSwitch().then(() => startNewConversation(options));
-        return;
-    }
+    stashCurrentViewDom();
     currentConversationId = null;
     currentConversationSeen = null;
     localStorage.removeItem(CURRENT_CONV_KEY);
     messages = [];
     conversationCompaction = null;
+    conversationToolTag = null;
     setChatSettings(newChatSettings());
     // A new chat starts on the first favorite, not on the last chat's model.
     if (!options.keepModel && typeof selectFavoriteForNewChat === 'function') {
@@ -325,6 +461,7 @@ function startNewConversation(options = {}) {
     submitButton = landingSubmitButton;
     promptInput = landingPromptInput;
     imageInput = landingImageInput;
+    syncActiveViewControls();
     renderConversationsList();
 }
 
@@ -357,6 +494,7 @@ function conversationItemHtml(conv, hit) {
     const snippet = hit && hit.snip ? (hit.you ? 'You: ' : '') + hit.snip : '';
     const msgAttr = hit && hit.msg_idx !== null && hit.msg_idx !== undefined ? ` data-msg-idx="${escapeAttr(String(hit.msg_idx))}"` : '';
     const findAttr = hit && hit.find ? ` data-find="${escapeAttr(hit.find)}"` : '';
+    const busyDot = activeRuns.has(conv.id) ? '<span class="conversation-item-busy" aria-label="Answering"></span>' : '';
     return `
         <div class="conversation-row">
             <button class="conversation-item ${conv.id === currentConversationId ? 'active' : ''}" data-id="${escapeAttr(conv.id)}"${msgAttr}${findAttr}>
@@ -365,6 +503,7 @@ function conversationItemHtml(conv, hit) {
                     <span class="conversation-item-title">${escapeHtml(conv.title)}</span>
                     ${snippet ? `<span class="conversation-item-snippet">${escapeHtml(snippet)}</span>` : ''}
                 </span>
+                ${busyDot}
                 <span class="conversation-item-meta">${formatTimeAgo(conv.updatedAt)}</span>
             </button>
             <button class="conversation-item-more" data-id="${escapeAttr(conv.id)}" title="More" aria-label="More for this chat">${MORE_ICON}</button>
@@ -376,7 +515,9 @@ function renderConversationsList() {
     if (!listEl) return;
 
     // To look at only: copies of every chat, pictures included, on each draw stalled phones.
-    const conversations = [...chatStore.list()].sort((a, b) => b.updatedAt - a.updatedAt);
+    const temps = [...tempConversations.values()].filter((c) => c && c.id && c.messages && c.messages.length > 0);
+    const savedList = chatStore.list().filter((c) => !tempConversations.has(c.id));
+    const conversations = [...temps, ...savedList].sort((a, b) => b.updatedAt - a.updatedAt);
     const searchWrap = document.getElementById('conversation-search-bar') || document.getElementById('conversation-search');
     const recentBtn = document.getElementById('conversation-search-recent');
     const clearBtn = document.getElementById('conversation-search-clear');
@@ -580,14 +721,13 @@ function escapeAttr(text) {
     return escapeHtml(text).replace(/`/g, '&#96;');
 }
 
-// Hook into message sending to auto-save conversations
+// Hook into message sending to cancel any pending auto-title for the open chat before a new turn.
+// Saving is handled explicitly per-run inside getGPTResult / saveRunConversation so a delayed save
+// never overwrites whichever chat the user switched to.
 const originalGetGPTResult = getGPTResult;
 getGPTResult = async function(...args) {
     if (currentConversationId && typeof ChatTitles !== 'undefined') ChatTitles.cancel(currentConversationId);
-    const result = await originalGetGPTResult.apply(this, args);
-    // Save after each message exchange
-    setTimeout(() => saveCurrentConversation(), 100);
-    return result;
+    return originalGetGPTResult.apply(this, args);
 };
 
 // Initialize conversations list on load
@@ -596,6 +736,9 @@ getGPTResult = async function(...args) {
 // so a reload or a shared link doesn't bring it back. Never sent on its own:
 // a link must not spend anyone's balance or quota.
 function takeHandoffPrompt() {
+    // What was being sent when the balance ran out (chat-topup.js), back in the box after paying.
+    const kept = typeof takeTopUpDraft === 'function' ? takeTopUpDraft() : '';
+    if (kept) return kept;
     try {
         const params = new URLSearchParams(location.search);
         if (!params.has('q')) return '';
@@ -669,6 +812,7 @@ document.addEventListener('DOMContentLoaded', async function() {
             loadConversation(lastConvId);
         }
     }
+    if (typeof resumeAllPendingReplies === 'function') setTimeout(resumeAllPendingReplies, 50);
 });
 
 // New conversation button

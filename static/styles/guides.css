@@ -83,6 +83,26 @@
 
 .updated { color: #777; font-size: 0.85rem; margin-top: -0.4rem; }
 
+.cta-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    margin: 1.2rem 0 1.6rem;
+    padding: 0.85rem 1.1rem;
+    border: 1px solid rgba(0, 217, 126, 0.35);
+    border-radius: 10px;
+    background: rgba(0, 217, 126, 0.04);
+    font-size: 0.94rem;
+    color: #d6d6d6;
+}
+.cta-inline .cta-button {
+    padding: 0.5rem 1.15rem;
+    font-size: 0.9rem;
+    white-space: nowrap;
+}
+
 /* Call to action */
 .cta-box {
     margin: 2rem 0;
@@ -119,7 +139,36 @@
 }
 @media (max-width: 760px) {
     .cta-float { display: inline-block; }
+    .guide:lang(it) .cta-inline { display: none; }
     .guide h1 { font-size: 1.7rem; }
+}
+
+/* Keep CJK line breaks natural around Latin model names and API paths. */
+.guide:lang(zh) { overflow-wrap: anywhere; line-height: 1.85; }
+.guide:lang(zh) h1 { text-wrap: balance; }
+.guide:lang(zh) h2 { line-height: 1.45; }
+.guide:lang(zh) .model-list-meta { display: block; color: #aaa; margin: 0; }
+.guide:lang(zh) .cta-inline a { margin-left: auto; }
+.guide:lang(zh) .cta-box { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; }
+.guide:lang(zh) .cta-secondary { margin: 0; }
+
+.zh-actions { display: none; }
+@media (max-width: 768px) {
+    .zh-actions {
+        display: flex;
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 900;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 76px calc(12px + env(safe-area-inset-bottom)) 1.1rem;
+        background: #000;
+        border-top: 1px solid var(--border-color);
+    }
+    .zh-actions .cta-button { padding: 0.7rem 1.2rem; }
+    html:lang(zh) { scroll-padding-bottom: 88px; }
 }
 
 /* Live model lists */

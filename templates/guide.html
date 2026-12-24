@@ -12,23 +12,101 @@
     {% for alt in alternates %}<link rel="alternate" hreflang="{{ alt.0 }}" href="https://obscurify.ai{{ alt.1 }}">
     {% endfor %}<meta property="article:modified_time" content="{{ guide.updated }}">{% endblock %}
 
-{% block extra_css %}<link rel="stylesheet" href="/static/styles/guides.css?v=3">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/styles/guides.css?v=6">{% if guide.guest_demo.is_some() %}<link rel="stylesheet" href="/static/styles/guide-try.css?v=1">{% endif %}{% endblock %}
+
+{% block extra_js %}{% if guide.guest_demo.is_some() %}<script src="/static/js/guide-try.js?v=5" defer></script>{% endif %}{% endblock %}
 
 {% block structured_data %}{{ structured_data|safe }}{% endblock %}
 
+{% block navbar %}
+{% if guide.lang == "zh-CN" %}
+<nav class="navbar" aria-label="主菜单">
+    <a class="navbar-brand" href="/">Obscurify.ai</a>
+    <input type="checkbox" id="nav-toggle" hidden>
+    <label for="nav-toggle" class="navbar-toggler" aria-label="菜单"><span class="navbar-toggler-icon"></span></label>
+    <ul class="navbar-nav" id="navbarNavDropdown">
+        <li class="nav-item"><a class="nav-link" href="/zh">中文指南</a></li>
+        <li class="nav-item"><a class="nav-link" href="/models">模型与价格</a></li>
+        <li class="nav-item"><a class="nav-link" href="/zh/api">接入 API</a></li>
+        <li class="nav-item"><a class="nav-link" href="/account">账号</a></li>
+        <li class="nav-item nav-chat-btn"><a class="btn btn-chat" href="/">开始聊天</a></li>
+    </ul>
+</nav>
+{% else %}{% call super() %}{% endif %}
+{% endblock %}
+
+{% block footer %}
+{% if guide.lang == "zh-CN" %}
+<footer>
+    <div class="footer-links">
+        <a href="/contact">联系我们</a> |
+        <a href="/terms">服务条款</a> |
+        <a href="/privacy">隐私政策</a> |
+        <a href="/privacy#choices">隐私选项</a> |
+        <a href="/delete-account">删除账号</a>
+    </div>
+    <p class="footer-company">Obscurify.ai 由 CryptoTalks, LLC 提供</p>
+</footer>
+{% else %}{% call super() %}{% endif %}
+{% endblock %}
+
 {% block content %}
 <article class="guide">
+    {% if guide.lang == "zh-CN" %}
+    <nav class="crumbs" aria-label="当前位置">
+        <a href="/">Obscurify.ai</a><span>/</span>{% if guide.path == "/zh" %}<a href="/guides">全部指南</a>{% else %}<a href="/zh">中文指南</a>{% endif %}
+        <span>/</span>{{ guide.hub_label }}
+    </nav>
+    {% else %}
     <nav class="crumbs" aria-label="Breadcrumb">
-        <a href="/">Obscurify.ai</a><span>/</span><a href="/guides">{% if guide.lang == "es" %}Guías{% else %}Guides{% endif %}</a><span>/</span>{{ guide.title }}{% if let Some(sw) = alt_switch %}<span>·</span><a href="{{ sw.0 }}">{{ sw.1 }}</a>{% endif %}
+        <a href="/">Obscurify.ai</a><span>/</span><a href="/guides">{% if guide.lang == "es" %}Guías{% else if guide.lang == "pt" %}Guias{% else if guide.lang == "de" %}Ratgeber{% else if guide.lang == "it" %}Guide{% else %}Guides{% endif %}</a><span>/</span>{{ guide.title }}{% for sw in alt_switches %}<span>·</span><a href="{{ sw.0 }}">{{ sw.1 }}</a>{% endfor %}
     </nav>
 
-    {{ guide.html|safe }}
+    {% endif %}
+    {% if let Some(demo) = guide.guest_demo %}
+        {% if let Some((heading, article)) = guide.html.split_once("</h1>") %}
+            {{ heading|safe }}</h1>
+            {% include "guide_try.html" %}
+            {{ article|safe }}
+        {% else %}
+            {{ guide.html|safe }}
+        {% endif %}
+    {% else %}
+        {{ guide.html|safe }}
+    {% endif %}
 
-    {% if guide.lang == "es" %}
+    {% if guide.lang == "zh-CN" %}
+    <p class="updated">更新于 {{ guide.updated }}</p>
+    <div class="cta-box">
+        <a class="cta-button" href="{{ guide.cta_href }}">{{ guide.cta_label }}</a>
+        <a class="cta-secondary" href="/pricing">查看套餐</a>
+    </div>
+    <nav class="related" aria-label="相关指南">
+        <h2>其他中文指南</h2>
+        {% if !alt_switches.is_empty() %}
+        <p>本页其他语言{% for sw in alt_switches %} · <a href="{{ sw.0 }}">{{ sw.1 }}</a>{% endfor %}</p>
+        {% endif %}
+        <ul>
+            {% for link in related %}
+            <li><a href="{{ link.0 }}">{{ link.1 }}</a></li>
+            {% endfor %}
+        </ul>
+    </nav>
+    <div class="zh-actions">
+        <a href="/zh">中文指南</a>
+        <a class="cta-button" href="{{ guide.cta_href }}">{% if guide.cta_href.starts_with("/signup") %}创建账号{% else %}开始聊天{% endif %}</a>
+    </div>
+    {% else if guide.lang == "es" %}
     <p class="updated">Actualizado el {{ guide.updated }}. Los precios de los planes y la lista de modelos en esta página se leen en directo desde el sitio.</p>
 
     <div class="cta-box">
+        {% if guide.cta_href.starts_with("/signup?plan=pro") %}
+        <p>Los modelos sin censura se incluyen en [[plan:pro:name]] ([[plan:pro:price]]/mes con [[plan:pro:credit]] de uso). Tu cuenta es solo un código aleatorio de 20 caracteres, sin correo ni teléfono, o empieza gratis en el <a href="/">chat de invitado</a>.</p>
+        {% else if guide.cta_href.starts_with("/signup") %}
+        <p>Crea una cuenta con un código aleatorio de 20 caracteres, sin correo ni teléfono, y obtén tu clave API para usar más de 300 modelos. O prueba el <a href="/">chat de invitado sin cuenta</a>.</p>
+        {% else %}
         <p>Pruébalo ahora: el chat de invitado no pide cuenta, correo ni cookies. Cuando quieras más modelos, una cuenta es solo un código aleatorio de 20 caracteres.</p>
+        {% endif %}
         <a class="cta-button" href="{{ guide.cta_href }}">{{ guide.cta_label }}</a>
         <a class="cta-secondary" href="/pricing">Ver precios</a>
     </div>
@@ -44,14 +122,118 @@
         </ul>
     </nav>
 
-    <a class="cta-button cta-float" href="/">Chatear</a>
+    <a class="cta-button cta-float" href="{{ guide.cta_href }}">{% if guide.cta_href.starts_with("/signup") %}Crear cuenta{% else %}Chatear{% endif %}</a>
+    {% else if guide.lang == "pt" %}
+    <p class="updated">Atualizado em {{ guide.updated }}. Os preços dos planos e a lista de modelos nesta página são lidos ao vivo no site.</p>
+
+    <div class="cta-box">
+        {% if guide.cta_href.starts_with("/signup?plan=pro") %}
+        <p>Os modelos sem censura fazem parte do plano [[plan:pro:name]] ([[plan:pro:price]]/mês com [[plan:pro:credit]] de uso). Sua conta é apenas um código aleatório de 20 caracteres, sem e-mail nem telefone, ou comece grátis no <a href="/">chat de convidado</a>.</p>
+        {% else if guide.cta_href.starts_with("/signup") %}
+        <p>Crie uma conta com um código aleatório de 20 caracteres, sem e-mail nem telefone, e pegue sua chave de API para mais de 300 modelos, ou teste no <a href="/">chat de convidado</a>.</p>
+        {% else %}
+        <p>Teste agora: o chat de convidado funciona sem conta, sem e-mail e sem cookies. Quando precisar de mais modelos, basta gerar um código aleatório de 20 caracteres.</p>
+        {% endif %}
+        <a class="cta-button" href="{{ guide.cta_href }}">{{ guide.cta_label }}</a>
+        <a class="cta-secondary" href="/pricing">Ver preços</a>
+    </div>
+
+    <nav class="related" aria-label="Related guides">
+        <h2>Mais guias</h2>
+        <ul>
+            {% for link in related %}
+            <li><a href="{{ link.0 }}">{{ link.1 }}</a></li>
+            {% endfor %}
+            <li><a href="/models">Todos os modelos e preços</a></li>
+            <li><a href="/guides">Todos os guias</a></li>
+        </ul>
+    </nav>
+
+    <a class="cta-button cta-float" href="{{ guide.cta_href }}">{% if guide.cta_href.starts_with("/signup") %}Criar conta{% else %}Abrir chat{% endif %}</a>
+    {% else if guide.lang == "it" %}
+    <p class="updated">Aggiornamento del {{ guide.updated }}</p>
+    <div class="cta-box">
+        <a class="cta-button" href="{{ guide.cta_href }}">{{ guide.cta_label }}</a>
+        <a class="cta-secondary" href="/pricing">Vedi i piani</a>
+    </div>
+    <nav class="related" aria-label="Altre guide">
+        <h2>Altre guide</h2>
+        <ul>
+            {% for link in related %}
+            <li><a href="{{ link.0 }}">{{ link.1 }}</a></li>
+            {% endfor %}
+            <li><a href="/models">Tutti i modelli e i prezzi</a></li>
+            <li><a href="/guides">Tutte le guide</a></li>
+        </ul>
+    </nav>
+    <a class="cta-button cta-float" href="{{ guide.cta_href }}">{{ guide.cta_label }}</a>
+    {% else if guide.lang == "de" %}
+    <p class="updated">Aktualisiert am {{ guide.updated }}. Tarifpreise und Modellliste auf dieser Seite werden live von der Website gelesen.</p>
+
+    <div class="cta-box">
+        {% if guide.cta_href.starts_with("/signup?plan=pro") %}
+        <p>Die unzensierten Modelle sind in [[plan:pro:name]] enthalten ([[plan:pro:price]]/Monat mit [[plan:pro:credit]] Nutzung). Ihr Konto ist nur ein zufälliger Code mit 20 Zeichen, ohne E-Mail und ohne Telefonnummer. Oder Sie starten kostenlos im <a href="/">Gast-Chat</a>.</p>
+        {% else if guide.cta_href.starts_with("/signup") %}
+        <p>Legen Sie ein Konto mit einem zufälligen Code aus 20 Zeichen an, ohne E-Mail oder Telefon, und holen Sie sich Ihren API-Schlüssel für über 300 Modelle. Oder probieren Sie den <a href="/">Gast-Chat</a>.</p>
+        {% else %}
+        <p>Gleich ausprobieren: Der Gast-Chat braucht kein Konto, keine E-Mail und keine Cookies. Für mehr Modelle reicht ein Konto, das nur aus einem zufälligen Code mit 20 Zeichen besteht.</p>
+        {% endif %}
+        <a class="cta-button" href="{{ guide.cta_href }}">{{ guide.cta_label }}</a>
+        <a class="cta-secondary" href="/pricing">Preise ansehen</a>
+    </div>
+
+    <nav class="related" aria-label="Related guides">
+        <h2>Weitere Ratgeber</h2>
+        <ul>
+            {% for link in related %}
+            <li><a href="{{ link.0 }}">{{ link.1 }}</a></li>
+            {% endfor %}
+            <li><a href="/models">Alle Modelle und Preise</a></li>
+            <li><a href="/guides">Alle Ratgeber</a></li>
+        </ul>
+    </nav>
+
+    <a class="cta-button cta-float" href="{{ guide.cta_href }}">{% if guide.cta_href.starts_with("/signup") %}Konto erstellen{% else %}Chat öffnen{% endif %}</a>
+    {% else if guide.lang == "fr" %}
+    <p class="updated">Mis à jour le {{ guide.updated }}. Les prix des forfaits et la liste des modèles de cette page sont lus en direct sur le site.</p>
+
+    <div class="cta-box">
+        {% if guide.cta_href.starts_with("/signup?plan=pro") %}
+        <p>Les modèles sans censure sont inclus dans [[plan:pro:name]] ([[plan:pro:price]]/mois avec [[plan:pro:credit]] d'usage). Votre compte n'est qu'un code aléatoire de 20 caractères, sans e-mail ni téléphone, ou commencez gratuitement dans le <a href="/">chat invité</a>.</p>
+        {% else if guide.cta_href.starts_with("/signup") %}
+        <p>Créez un compte avec un code aléatoire de 20 caractères, sans e-mail ni téléphone, et récupérez votre clé API pour plus de 300 modèles, ou essayez le <a href="/">chat invité</a>.</p>
+        {% else %}
+        <p>Essayez maintenant : le chat invité ne demande ni compte, ni e-mail, ni cookies. Pour plus de modèles, un compte n'est qu'un code aléatoire de 20 caractères.</p>
+        {% endif %}
+        <a class="cta-button" href="{{ guide.cta_href }}">{{ guide.cta_label }}</a>
+        <a class="cta-secondary" href="/pricing">Voir les prix</a>
+    </div>
+
+    <nav class="related" aria-label="Related guides">
+        <h2>Autres guides</h2>
+        <ul>
+            {% for link in related %}
+            <li><a href="{{ link.0 }}">{{ link.1 }}</a></li>
+            {% endfor %}
+            <li><a href="/models">Tous les modèles et prix</a></li>
+            <li><a href="/guides">Tous les guides</a></li>
+        </ul>
+    </nav>
+
+    <a class="cta-button cta-float" href="{{ guide.cta_href }}">{% if guide.cta_href.starts_with("/signup") %}Créer un compte{% else %}Ouvrir le chat{% endif %}</a>
     {% else %}
     <p class="updated">Last updated {{ guide.updated }}. Plan prices and model lists on this page are read live from the site.</p>
 
     <div class="cta-box">
+        {% if guide.cta_href.starts_with("/signup?plan=pro") %}
+        <p>Uncensored models are included on [[plan:pro:name]] ([[plan:pro:price]]/mo with [[plan:pro:credit]] usage). An account is a random 20-character code with no email, or test standard models first in <a href="/">free guest chat</a>.</p>
+        {% else if guide.cta_href.starts_with("/signup") %}
+        <p>Create a 20-character account code with no email or phone and copy your API key for OpenAI and Anthropic clients, or start in <a href="/">free guest chat</a>.</p>
+        {% else %}
         <p>Try it now: guest chat needs no account, no email and no cookies. When you want more models, an account is just a random 20-character code.</p>
+        {% endif %}
         <a class="cta-button" href="{{ guide.cta_href }}">{{ guide.cta_label }}</a>
-        <a class="cta-secondary" href="/pricing">See pricing</a>
+        <a class="cta-secondary" href="/pricing">{% if guide.cta_href == "/signup" %}Agent &amp; API pricing{% else %}See pricing{% endif %}</a>
     </div>
 
     <nav class="related" aria-label="Related guides">
@@ -65,7 +247,7 @@
         </ul>
     </nav>
 
-    <a class="cta-button cta-float" href="/">Chat</a>
+    <a class="cta-button cta-float" href="{{ guide.cta_href }}">{% if guide.cta_href.starts_with("/signup") %}Sign up{% else %}Chat{% endif %}</a>
     {% endif %}
 </article>
 {% endblock %}

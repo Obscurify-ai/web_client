@@ -20,11 +20,12 @@
 {% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="/static/styles/guides.css?v=6">
 <style>
     .article-container {
-        max-width: 800px;
+        max-width: 820px;
         margin: 0 auto;
-        padding: 2rem 1rem;
+        padding: 1.5rem 1.1rem 6rem;
     }
     .article-content {
         line-height: 1.8;
@@ -75,13 +76,58 @@
     .article-content strong {
         font-weight: 600;
     }
+    .article-content table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 1rem 0 1.4rem;
+        font-size: 0.93rem;
+        display: block;
+        overflow-x: auto;
+    }
+    .article-content th, .article-content td {
+        border: 1px solid var(--border-color, #2a2d35);
+        padding: 0.55rem 0.7rem;
+        text-align: left;
+        vertical-align: top;
+    }
+    .article-content th {
+        background: #161a20;
+        color: #fff;
+    }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="article-container">
+<article class="article-container">
+    <nav class="crumbs" aria-label="Breadcrumb">
+        <a href="/">Obscurify.ai</a><span>/</span><a href="/blog">Blog</a><span>/</span>{{ title }}
+    </nav>
+    {% if !published.is_empty() %}
+    <p class="updated">{% if lang == "es" %}Publicado el {{ published }}{% if let Some(u) = updated %} · Actualizado el {{ u }}{% endif %}{% else %}Published {{ published }}{% if let Some(u) = updated %} · Updated {{ u }}{% endif %}{% endif %}</p>
+    {% endif %}
     <div class="article-content">
         {{ content|safe }}
     </div>
-</div>
+
+    <div class="cta-box">
+        <p>{{ cta_copy }}</p>
+        <a class="cta-button" href="{{ cta_href }}">{{ cta_label }}</a>
+        <a class="cta-secondary" href="/pricing">{% if lang == "es" %}Ver precios{% else %}See pricing{% endif %}</a>
+    </div>
+
+    {% if !related.is_empty() %}
+    <nav class="related" aria-label="Related guides">
+        <h2>{% if lang == "es" %}Guías y tutoriales relacionados{% else %}Related guides &amp; articles{% endif %}</h2>
+        <ul>
+            {% for link in related %}
+            <li><a href="{{ link.0 }}">{{ link.1 }}</a></li>
+            {% endfor %}
+            <li><a href="/models">{% if lang == "es" %}Todos los modelos y precios{% else %}All models and prices{% endif %}</a></li>
+            <li><a href="/blog">{% if lang == "es" %}Todos los artículos{% else %}All blog posts{% endif %}</a></li>
+        </ul>
+    </nav>
+    {% endif %}
+
+    <a class="cta-button cta-float" href="{{ cta_href }}">{% if cta_href.starts_with("/signup") %}{% if lang == "es" %}Crear cuenta{% else %}Sign up{% endif %}{% else %}{% if lang == "es" %}Chatear{% else %}Chat{% endif %}{% endif %}</a>
+</article>
 {% endblock %}

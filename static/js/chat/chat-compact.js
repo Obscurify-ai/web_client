@@ -31,6 +31,16 @@ function compactTokens(apiMessages) {
     return Math.ceil(chars / COMPACT_CHARS_PER_TOKEN);
 }
 
+// Some providers reject consecutive assistant messages.
+function compactionHead(compaction, rest) {
+    const head = [
+        { role: 'user', content: 'Summary of the conversation so far:\n\n' + compaction.summary },
+        { role: 'assistant', content: 'Understood. Continuing.' },
+    ];
+    if (!rest.length || rest[0].role !== 'user') head.push({ role: 'user', content: 'Continue.' });
+    return head;
+}
+
 function compactContext(model) {
     if (typeof modelContext === 'function') return modelContext(model);
     const info = typeof _allModels !== 'undefined' ? _allModels.find((m) => m.id === model) : null;
@@ -86,7 +96,7 @@ function compactChunks(lines, maxChars) {
 // One summary request. A burst of them meets the chat's per-minute limit, so a 429 is waited
 // out (its Retry-After, for up to about two minutes) and a 502/503/504 tried again, like the
 // chat's own requests; anything else is an error.
-async function compactRequest(model, prompt, signal) {
+async function compactRequest(model, prompt, signal, convId) {
     const config = getConfig();
     const loggedIn = typeof isLoggedIn !== 'undefined' && isLoggedIn;
     const endpoint = config.api.baseUrl + (loggedIn ? config.api.chatEndpoint : config.api.anonChatEndpoint);
@@ -100,7 +110,7 @@ async function compactRequest(model, prompt, signal) {
         const response = await chatFetch(endpoint, {
             method: 'POST', headers, credentials: 'same-origin', signal,
             body: JSON.stringify({ model, stream: false, max_tokens: COMPACT_SUMMARY_MAX_TOKENS, messages: [{ role: 'user', content: prompt }] }),
-        });
+        }, convId ? { chat: convId } : undefined);
         const retryAfter = Math.min(parseInt(response.headers.get('Retry-After') || '10', 10) || 10, 60);
         const busy = response.status === 429 && Date.now() - started < 120000;
         const flaky = [502, 503, 504].includes(response.status) && attempt < 2;
@@ -125,8 +135,9 @@ async function compactRequest(model, prompt, signal) {
 
 // A summary of `apiMessages`, built chunk by chunk so no request is near the context.
 // `onProgress(done, total)` is called before each chunk.
-async function summarizeForCompaction(model, apiMessages, signal, onProgress) {
-    const context = compactContext(model);
+async function summarizeForCompaction(model, apiMessages, signal, onProgress, {
+    context = compactContext(model), request = compactRequest,
+} = {}) {
     const chunks = compactChunks(compactTranscript(apiMessages), Math.max(4000, Math.floor(context * COMPACT_CHUNK * COMPACT_CHARS_PER_TOKEN)));
     let summary = '';
     for (let i = 0; i < chunks.length; i++) {
@@ -135,7 +146,7 @@ async function summarizeForCompaction(model, apiMessages, signal, onProgress) {
         let lastErr = null;
         for (let attempt = 0; attempt < 2; attempt++) {
             try {
-                summary = await compactRequest(model, prompt, signal);
+                summary = await request(model, prompt, signal);
                 lastErr = null;
                 break;
             } catch (err) {
@@ -148,14 +159,25 @@ async function summarizeForCompaction(model, apiMessages, signal, onProgress) {
     return summary;
 }
 
-// Compact the current chat: everything before the latest user message becomes a summary.
-async function compactConversation(model, signal, onProgress) {
-    const lastIndex = messages.length - 1;
-    const through = messages[lastIndex] && messages[lastIndex].role === 'user' ? lastIndex : messages.length;
+// Compact a conversation: everything before the latest user message becomes a summary.
+async function compactConversation(model, signal, onProgress, run) {
+    const list = run ? run.messages : messages;
+    const lastIndex = list.length - 1;
+    const through = list[lastIndex] && list[lastIndex].role === 'user' ? lastIndex : list.length;
     if (through < 1) return false;
-    const prefix = toApiMessages(messages.slice(0, through), model);
-    const summary = await summarizeForCompaction(model, prefix, signal, onProgress);
-    conversationCompaction = { summary, through };
+    const prefix = toApiMessages(list.slice(0, through), model, { compaction: run ? run.compaction : conversationCompaction });
+    const summary = await summarizeForCompaction(model, prefix, signal, onProgress, run ? {
+        request: (m, p, s) => compactRequest(m, p, s, run.convId),
+    } : undefined);
+    const nextCompaction = { summary, through };
+    if (run) {
+        run.compaction = nextCompaction;
+        if (typeof currentConversationId !== 'undefined' && currentConversationId === run.convId) {
+            conversationCompaction = nextCompaction;
+        }
+    } else {
+        conversationCompaction = nextCompaction;
+    }
     return true;
 }
 
@@ -170,21 +192,24 @@ function compactionNote(responseElement) {
 
 // Plain chat, before sending: compact when the history is near the context (`force`: the
 // model already refused it as too long). Returns whether it compacted.
-async function compactIfNeeded(model, responseElement, signal, force) {
-    const apiMessages = withSystemPrompt(toApiMessages(messages, model));
+async function compactIfNeeded(model, responseElement, signal, force, run) {
+    const list = run ? run.messages : messages;
+    const compaction = run ? run.compaction : conversationCompaction;
+    const apiMessages = withSystemPrompt(toApiMessages(list, model, { compaction }), run && run.settings);
     if (!force && compactTokens(apiMessages) < compactContext(model) * COMPACT_AT) return false;
-    if (messages.length < 2) return false;
+    if (list.length < 2) return false;
     const note = compactionNote(responseElement);
     note.textContent = 'Summarizing earlier messages to fit the model’s context…';
     try {
         await compactConversation(model, signal, (done, total) => {
             if (total > 1) note.textContent = 'Summarizing earlier messages to fit the model’s context… (' + (done + 1) + ' of ' + total + ')';
-        });
+        }, run);
     } catch (err) {
         note.remove();
         throw err;
     }
     note.textContent = 'Earlier messages were summarized to fit this model’s context.';
-    if (typeof saveCurrentConversation === 'function') saveCurrentConversation();
+    if (run && typeof saveRunConversation === 'function') saveRunConversation(run);
+    else if (typeof saveCurrentConversation === 'function') saveCurrentConversation();
     return true;
 }

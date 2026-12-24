@@ -34,6 +34,27 @@ const newConvIcon = document.getElementById('new-conv-icon');
 const stopIcon = document.getElementById('stop-icon');
 let isGeneratingResponse = false;
 let currentAbortController = null;
+// Concurrent background runs keyed by conversation id, and RAM-only temporary conversations.
+const activeRuns = new Map();
+const tempConversations = new Map();
+
+function isConversationRunning(convId) {
+    return Boolean(convId && activeRuns.has(convId));
+}
+
+function syncActiveViewControls() {
+    const convId = typeof currentConversationId !== 'undefined' ? currentConversationId : null;
+    const activeRun = convId ? activeRuns.get(convId) : null;
+    isGeneratingResponse = Boolean(activeRun);
+    currentAbortController = activeRun ? activeRun.abortController : null;
+    if (landingSubmitButton) landingSubmitButton.classList.remove('loading');
+    if (chatSubmitButton) chatSubmitButton.classList.toggle('loading', Boolean(activeRun));
+    if (typeof submitButton !== 'undefined' && submitButton) {
+        submitButton.classList.toggle('loading', Boolean(activeRun));
+    }
+    updateActionButton(Boolean(activeRun));
+    if (typeof renderWaitingNote === 'function') renderWaitingNote(activeRun);
+}
 
 let loadInterval = null;
 

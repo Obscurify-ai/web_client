@@ -13,6 +13,9 @@ let messages = [];
 // Compaction (see runCodeTurn): `summary` stands in for every message before index `through`,
 // in what's sent only. Nothing leaves the screen. Stored with the conversation.
 let conversationCompaction = null;
+// Encrypted Code Mode (chat-tee.js): the tag this chat's tool calls are written with, inside the
+// encrypted text. One per chat, stored with it, so a reopened chat goes on with the same one.
+let conversationToolTag = null;
 // Answers already re-sent after compacting for a "context too long" refusal (once each).
 const compactRetried = new Set();
 
@@ -30,17 +33,6 @@ function readOrStall(reader) {
         }, STREAM_STALL_MS);
     });
     return Promise.race([reader.read(), stalled]).finally(() => clearTimeout(timer));
-}
-
-// What opens the history after a compaction. A user message always follows the acknowledgement,
-// because strict providers refuse two assistant messages in a row.
-function compactionHead(compaction, rest) {
-    const head = [
-        { role: 'user', content: 'Summary of the conversation so far:\n\n' + compaction.summary },
-        { role: 'assistant', content: 'Understood. Continuing.' },
-    ];
-    if (!rest.length || rest[0].role !== 'user') head.push({ role: 'user', content: 'Continue.' });
-    return head;
 }
 
 // Accumulate streamed `reasoning_details` fragments. Fragments sharing an
@@ -78,7 +70,8 @@ function mergeReasoningDetails(accumulated, incoming) {
 // offers tools, otherwise flattened into its stored markdown (code, output, answer).
 function toApiMessages(history, model, opts) {
     const withTools = Boolean(opts && opts.tools);
-    const compaction = conversationCompaction && conversationCompaction.through <= history.length ? conversationCompaction : null;
+    const activeCompaction = opts && opts.compaction !== undefined ? opts.compaction : conversationCompaction;
+    const compaction = activeCompaction && activeCompaction.through <= history.length ? activeCompaction : null;
     const rest = compaction ? history.slice(compaction.through) : history;
     return (compaction ? compactionHead(compaction, rest) : []).concat(rest.flatMap(msg => {
         if (msg.role === 'assistant' && Array.isArray(msg.trace) && msg.trace.length > 0) {
@@ -108,7 +101,7 @@ function toApiMessages(history, model, opts) {
 // Reads a streamed answer into `responseElement` and adds it to the history. Used for a new
 // answer and for one picked up again after the page closed (chat-reply.js). `partial` follows
 // what has arrived, for a stop part-way. Throws as the stream fails.
-async function readChatReply(response, { responseElement, uniqueId, prompt, model, partial }) {
+async function readChatReply(response, { responseElement, uniqueId, prompt, model, partial, run }) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder('utf-8');
     let done = false;
@@ -123,7 +116,29 @@ async function readChatReply(response, { responseElement, uniqueId, prompt, mode
     const webSearches = [];
     let finishReason = '';
     let suggestion = null;  // an uncensored model to offer after repeated refusals
+    let effectiveModel = model;
+    let servedProvider = '';
     let buffer = '';  // Buffer for incomplete lines across chunks
+
+    const applyServedBy = (delta) => {
+        if (!delta || !delta.served_by || typeof delta.served_by !== 'object') {
+            return;
+        }
+        const applied = typeof applyFailoverSelection === 'function'
+            ? applyFailoverSelection(delta.served_by)
+            : { model: delta.served_by.model || effectiveModel, provider: delta.served_by.provider || '' };
+        if (applied.model) {
+            effectiveModel = applied.model;
+            if (partial) partial.effectiveModel = effectiveModel;
+        }
+        if (applied.provider) {
+            servedProvider = applied.provider;
+            if (partial) partial.servedProvider = servedProvider;
+        }
+        if (typeof updateResponseModelHeader === 'function') {
+            updateResponseModelHeader(responseElement, effectiveModel, servedProvider);
+        }
+    };
 
     const mergeWebSearchDelta = (ws) => {
         if (!ws || typeof ws !== 'object') return;
@@ -222,16 +237,18 @@ async function readChatReply(response, { responseElement, uniqueId, prompt, mode
                             cancelPendingRender();
                             clearInterval(loadInterval);
                             setErrorForResponse(responseElement, message, prompt, uniqueId);
+                            if (typeof noteSendFailure === 'function') noteSendFailure(0, parsed, message, prompt);
                             done = true;
                             sawDone = true;  // it ended, with its error shown
                             break;
                         }
                         // The closing chunk says what the answer cost (asked for below).
                         const cost = Number(parsed.usage && parsed.usage.cost);
-                        if (cost > 0 && window.PrivateSessions) PrivateSessions.noteCost(cost).catch(() => {});
+                        if (cost > 0 && window.PrivateSessions) PrivateSessions.noteCost(cost, run ? { chat: run.convId } : undefined).catch(() => {});
                         const delta = parsed.choices && parsed.choices[0] && parsed.choices[0].delta;
                         if (parsed.choices && parsed.choices[0] && parsed.choices[0].finish_reason) finishReason = parsed.choices[0].finish_reason;
                         if (delta && delta.suggest_model && typeof delta.suggest_model === 'object') suggestion = delta.suggest_model;
+                        applyServedBy(delta);
                         const content = delta && typeof delta.content === 'string' ? delta.content : '';
                         const reasoning = streamedReasoning(delta);
                         if (delta) reasoningDetails = mergeReasoningDetails(reasoningDetails, delta.reasoning_details);
@@ -268,6 +285,7 @@ async function readChatReply(response, { responseElement, uniqueId, prompt, mode
                 const delta = parsed.choices && parsed.choices[0] && parsed.choices[0].delta;
                 if (parsed.choices && parsed.choices[0] && parsed.choices[0].finish_reason) finishReason = parsed.choices[0].finish_reason;
                 if (delta && delta.suggest_model && typeof delta.suggest_model === 'object') suggestion = delta.suggest_model;
+                applyServedBy(delta);
                 const content = delta && typeof delta.content === 'string' ? delta.content : '';
                 const reasoning = streamedReasoning(delta);
                 if (delta) reasoningDetails = mergeReasoningDetails(reasoningDetails, delta.reasoning_details);
@@ -313,21 +331,25 @@ async function readChatReply(response, { responseElement, uniqueId, prompt, mode
     if (finishReason === 'length' && response.headers.get('x-session-rest')) {
         assistantContent += (assistantContent ? '\n\n' : '') + BALANCE_ENDED;
         flushAssistantRender(true);
+        if (typeof showOutOfCredit === 'function') showOutOfCredit(outOfCredit(402, {}) || 'top_up', BALANCE_ENDED.replace(/\*/g, ''), '');
     }
     if (refused && suggestion && typeof showRefusalSuggestion === 'function') {
         showRefusalSuggestion(responseElement, suggestion, prompt);
     }
 
     // Add the assistant's response to the messages list (with model label for history)
-    const cloudModelLabel = model.includes('/') ? model.split('/').pop() : model;
+    const cloudModelLabel = effectiveModel.includes('/') ? effectiveModel.split('/').pop() : effectiveModel;
     // A reasoning-only (truncated) reply still needs non-empty content on replay.
     const assistantMessage = {
         role: "assistant",
         content: assistantContent || assistantReasoning.trim(),
         display: assistantResponse,
-        model: model,
-        modelLabel: cloudModelLabel
+        model: effectiveModel,
+        modelLabel: servedProvider ? `${cloudModelLabel} (${servedProvider})` : cloudModelLabel
     };
+    if (servedProvider) {
+        assistantMessage.provider = servedProvider;
+    }
     if (reasoningDetails.length > 0) {
         assistantMessage.reasoning_details = reasoningDetails;
     }
@@ -335,10 +357,11 @@ async function readChatReply(response, { responseElement, uniqueId, prompt, mode
     if (webSearches.length > 0) {
         assistantMessage.searches = webSearches.map(({ query, status, results, error }) => ({ query, status, results, error }));
     }
-    messages.push(assistantMessage);
+    const targetMessages = run ? run.messages : messages;
+    targetMessages.push(assistantMessage);
     if (typeof attachHtmlPreviews === 'function') attachHtmlPreviews(responseElement);
     if (response.capture && typeof verifyReplyInBackground === 'function') {
-        verifyReplyInBackground(assistantMessage, responseElement, [response.capture]);
+        verifyReplyInBackground(assistantMessage, responseElement, [response.capture], undefined, run ? run.convId : undefined, run ? run.temporary : undefined);
     }
 }
 
@@ -353,129 +376,210 @@ function streamedReasoning(delta) {
 }
 
 // The answer that was running when the page closed, from its first word (chat-reply.js).
-async function resumeChatReply(pending) {
-    const last = messages[messages.length - 1];
-    const promptPart = last && Array.isArray(last.content) ? last.content.find((p) => p.type === 'text') : null;
+async function resumeChatReply(pending, existingRun) {
+    const targetMessages = existingRun ? existingRun.messages : messages;
+    const last = targetMessages[targetMessages.length - 1];
+    if (!last) return;
+    const promptPart = Array.isArray(last.content) ? last.content.find((p) => p.type === 'text') : null;
     const prompt = promptPart ? promptPart.text : (typeof last.content === 'string' ? last.content : '');
     const model = pending.model;
-    const uniqueId = addResponse(false, null, null, model.includes('/') ? model.split('/').pop() : model);
-    const responseElement = document.getElementById(uniqueId);
-    loader(responseElement);
-    isGeneratingResponse = true;
-    submitButton.classList.add('loading');
-    currentAbortController = new AbortController();
-    updateActionButton(true);
-    if (typeof chatFollow !== 'undefined') chatFollow.start();
+    const host = existingRun && existingRun.convId !== currentConversationId ? existingRun.detachedDom : null;
+    const uniqueId = addResponse(false, null, null, model.includes('/') ? model.split('/').pop() : model, undefined, host);
+    const responseElement = host ? host.querySelector('#' + CSS.escape(uniqueId)) : document.getElementById(uniqueId);
+    if (responseElement) loader(responseElement);
+    const run = existingRun || {
+        convId: pending.convId || currentConversationId,
+        temporary: false,
+        messages,
+        compaction: conversationCompaction,
+        toolTag: conversationToolTag,
+        settings: Object.assign({}, chatSettings),
+        model,
+        isLocal: false,
+        localModel: null,
+        encrypted: Boolean(pending.encrypted),
+        abortController: new AbortController(),
+        detachedDom: document.createDocumentFragment(),
+        waiting: false,
+        createdAt: Date.now(),
+    };
+    activeRuns.set(run.convId, run);
+    if (currentConversationId === run.convId) {
+        syncActiveViewControls();
+        if (typeof chatFollow !== 'undefined') chatFollow.start();
+    } else {
+        renderConversationsList();
+    }
     const partial = { content: '', display: '' };
     try {
-        const response = await followReply(pending, currentAbortController.signal);
+        const response = await followReply(pending, run.abortController.signal);
         if (!response.ok) {
             clearPendingReply(pending.convId, pending.replyId);
             clearInterval(loadInterval);
-            setErrorForResponse(responseElement, REPLY_EXPIRED_TEXT, prompt, uniqueId);
+            if (responseElement) setErrorForResponse(responseElement, REPLY_EXPIRED_TEXT, prompt, uniqueId);
             return;
         }
-        await readChatReply(response, { responseElement, uniqueId, prompt, model, partial });
-        saveCurrentConversation();
+        await readChatReply(response, { responseElement, uniqueId, prompt, model, partial, run });
+        saveRunConversation(run);
     } catch (err) {
         clearInterval(loadInterval);
         if (err.name === 'AbortError') {
             if (partial.content.trim()) {
                 const stopped = '\n\n*(stopped)*';
-                messages.push({ role: 'assistant', content: partial.content + stopped, display: partial.display + stopped, model, modelLabel: model.split('/').pop() });
-                saveCurrentConversation();
-            } else {
+                const m = partial.effectiveModel || model;
+                const shortM = m.includes('/') ? m.split('/').pop() : m;
+                const msg = { role: 'assistant', content: partial.content + stopped, display: partial.display + stopped, model: m, modelLabel: partial.servedProvider ? `${shortM} (${partial.servedProvider})` : shortM };
+                if (partial.servedProvider) msg.provider = partial.servedProvider;
+                run.messages.push(msg);
+                saveRunConversation(run);
+            } else if (responseElement) {
                 responseElement.textContent = 'Stopped';
                 responseElement.style.color = '#888';
             }
-        } else {
+        } else if (responseElement) {
             setErrorForResponse(responseElement, err.message, prompt, uniqueId);
         }
     } finally {
-        isGeneratingResponse = false;
         clearInterval(loadInterval);
-        submitButton.classList.remove('loading');
-        currentAbortController = null;
-        updateActionButton(false);
+        activeRuns.delete(run.convId);
+        saveRunConversation(run);
+        if (currentConversationId === run.convId) {
+            syncActiveViewControls();
+        } else {
+            renderConversationsList();
+        }
     }
 }
 
-async function getGPTResult(_promptToRetry, _uniqueIdToRetry) {
-    // Encrypted sends to models that take encrypted requests only (chat-tee.js).
-    if (typeof encryptedActive === 'function' && encryptedActive()) pickEncryptedModel();
-    const prompt = _promptToRetry || promptInput.textContent;
-    const model = modelSelect.value;
+async function getGPTResult(_promptToRetry, _uniqueIdToRetry, _targetRun) {
+    // Retry on a background run uses that run's own model/messages/element.
+    const isRetryRun = Boolean(_targetRun);
+    if (!isRetryRun && typeof encryptedActive === 'function' && encryptedActive()) pickEncryptedModel();
+    const prompt = _promptToRetry || (isRetryRun ? '' : promptInput.textContent);
+    const model = isRetryRun ? _targetRun.model : modelSelect.value;
 
-    const hasDocs = typeof attachedDocs !== 'undefined' && (attachedDocs.length > 0 || docsReading.length > 0);
-    if (isGeneratingResponse || (!prompt && !hasDocs)) {
+    const hasDocs = !isRetryRun && typeof attachedDocs !== 'undefined' && (attachedDocs.length > 0 || docsReading.length > 0);
+    if (!isRetryRun && (isGeneratingResponse || (!prompt && !hasDocs))) {
         return;
     }
-    // Images attached for a model that can't read them: not sent; the notice says why.
-    if (!_uniqueIdToRetry && typeof imagesBlockedForModel === 'function' && imagesBlockedForModel()) {
+    if (!_uniqueIdToRetry && !isRetryRun && typeof imagesBlockedForModel === 'function' && imagesBlockedForModel()) {
         return;
     }
-    submitButton.classList.add("loading");
-    // Files still being read go with this message.
-    if (hasDocs && docsReading.length > 0) {
-        isGeneratingResponse = true;
-        await docsReadingDone;
-    }
-    const docs = typeof attachedDocs !== 'undefined' ? attachedDocs.slice() : [];
-    promptInput.textContent = '';
-    // A new message goes on from an answer that stopped short; its Continue is done with.
-    document.querySelectorAll('.code-turn-continue').forEach((b) => b.remove());
-    // Retrying after an error: the message that failed is already in the history.
-    if (_uniqueIdToRetry && messages.length && messages[messages.length - 1].role === 'user') {
-        messages.pop();
-    }
 
-    let userMessageId = null;
-    let userBubble = null;
-    if (!_uniqueIdToRetry) {
-        userMessageId = addResponse(true, prompt, base64Images, undefined, docs);
-        userBubble = document.getElementById(userMessageId)?.closest('.message') || null;
+    let docs = [];
+    if (!isRetryRun) {
+        submitButton.classList.add("loading");
+        if (hasDocs && docsReading.length > 0) {
+            await docsReadingDone;
+        }
+        docs = typeof attachedDocs !== 'undefined' ? attachedDocs.slice() : [];
+        promptInput.textContent = '';
+        // Only clear Continue buttons in the open chat, never inside detached background runs.
+        const listRoot = typeof responseList !== 'undefined' && responseList ? responseList : document;
+        listRoot.querySelectorAll('.code-turn-continue').forEach((b) => b.remove());
+        if (_uniqueIdToRetry && messages.length && messages[messages.length - 1].role === 'user') {
+            messages.pop();
+        }
     }
 
-    const uniqueId = _uniqueIdToRetry || addResponse(false);
+    const isLocal = isRetryRun
+        ? Boolean(_targetRun.isLocal)
+        : (typeof isLocalMode !== 'undefined' && isLocalMode && typeof activeLocalModel !== 'undefined' && activeLocalModel && isModelLoaded(activeLocalModel));
+    const localModel = isRetryRun ? _targetRun.localModel : (isLocal ? activeLocalModel : null);
 
-    // Follow the answer from the bottom as it streams (chat-follow.js).
-    if (typeof chatFollow !== 'undefined') chatFollow.start();
-    else if (userBubble) userBubble.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    const responseElement = document.getElementById(uniqueId);
-    loader(responseElement);
-    isGeneratingResponse = true;
+    let run = _targetRun;
+    let uniqueId = _uniqueIdToRetry;
+    let responseElement = null;
+    const hasRunRegistry = typeof activeRuns !== 'undefined';
+    const isTempNow = typeof temporaryChat !== 'undefined' && Boolean(temporaryChat);
+    const hasConvId = typeof currentConversationId !== 'undefined';
+    if (!isRetryRun) {
+        if (hasConvId && !currentConversationId) {
+            currentConversationId = isTempNow
+                ? ('temp-' + generateConversationId())
+                : generateConversationId();
+        }
+        let userMessageId = null;
+        let userBubble = null;
+        if (!_uniqueIdToRetry) {
+            userMessageId = addResponse(true, prompt, base64Images, undefined, docs);
+            userBubble = document.getElementById(userMessageId)?.closest('.message') || null;
+        }
+        uniqueId = _uniqueIdToRetry || addResponse(false);
+        responseElement = document.getElementById(uniqueId);
+        if (responseElement) loader(responseElement);
 
-    const messageContent = [{ type: "text", text: prompt }];
-
-    if (base64Images && base64Images.length > 0) {
-        base64Images.forEach(imgData => {
-            messageContent.push({
-                type: "image_url",
-                image_url: {
-                    url: imgData
-                }
+        const messageContent = [{ type: "text", text: prompt }];
+        if (base64Images && base64Images.length > 0) {
+            base64Images.forEach(imgData => {
+                messageContent.push({
+                    type: "image_url",
+                    image_url: { url: imgData }
+                });
             });
-        });
+        }
+        const userMessage = { role: "user", content: messageContent };
+        if (docs.length > 0) userMessage.files = docs;
+        messages.push(userMessage);
+        if (userBubble) {
+            userBubble.dataset.msgIdx = String(messages.length - 1);
+        }
+
+        const convId = hasConvId ? currentConversationId : null;
+        run = {
+            convId,
+            temporary: isTempNow,
+            messages,
+            compaction: conversationCompaction,
+            toolTag: conversationToolTag,
+            settings: typeof chatSettings !== 'undefined' ? Object.assign({}, chatSettings) : {},
+            model: isLocal && localModel ? `local:${localModel}` : model,
+            isLocal: Boolean(isLocal),
+            localModel,
+            encrypted: !isLocal && typeof encryptedActive === 'function' && encryptedActive(),
+            abortController: new AbortController(),
+            detachedDom: typeof document.createDocumentFragment === 'function' ? document.createDocumentFragment() : null,
+            waiting: false,
+            createdAt: Date.now(),
+        };
+        if (hasRunRegistry && convId) activeRuns.set(convId, run);
+        if (typeof syncActiveViewControls === 'function') syncActiveViewControls();
+        else { isGeneratingResponse = true; currentAbortController = run.abortController; updateActionButton(true); }
+        if (typeof chatFollow !== 'undefined') chatFollow.start();
+        else if (userBubble) userBubble.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        if (!_uniqueIdToRetry && typeof saveRunConversation === 'function') saveRunConversation(run);
+        else if (!_uniqueIdToRetry && typeof saveCurrentConversation === 'function') saveCurrentConversation();
+    } else {
+        run.abortController = new AbortController();
+        if (hasRunRegistry && run.convId) activeRuns.set(run.convId, run);
+        responseElement = hasConvId && currentConversationId === run.convId
+            ? document.getElementById(uniqueId)
+            : (run.detachedDom && run.detachedDom.querySelector('#' + CSS.escape(uniqueId)));
+        if (responseElement) loader(responseElement);
+        if (hasConvId && currentConversationId === run.convId && typeof syncActiveViewControls === 'function') syncActiveViewControls();
+        else if (typeof renderConversationsList === 'function') renderConversationsList();
     }
 
-    const userMessage = { role: "user", content: messageContent };
-    if (docs.length > 0) userMessage.files = docs;
-    messages.push(userMessage);
-    if (userBubble) {
-        userBubble.dataset.msgIdx = String(messages.length - 1);
-    }
-    // On disk now, so an answer still running when the page closes has a chat to come back to.
-    if (!_uniqueIdToRetry && typeof saveCurrentConversation === 'function') saveCurrentConversation();
-
-    // Create abort controller for this request
-    currentAbortController = new AbortController();
-    updateActionButton(true);
+    const runEnd = () => {
+        clearInterval(loadInterval);
+        if (hasRunRegistry && run.convId) activeRuns.delete(run.convId);
+        if (typeof saveRunConversation === 'function') saveRunConversation(run);
+        if (typeof syncActiveViewControls === 'function' && (!hasConvId || currentConversationId === run.convId)) {
+            syncActiveViewControls();
+        } else if (typeof syncActiveViewControls !== 'function') {
+            isGeneratingResponse = false;
+            submitButton.classList.remove("loading");
+            currentAbortController = null;
+            updateActionButton(false);
+        } else if (typeof renderConversationsList === 'function') {
+            renderConversationsList();
+        }
+    };
 
     // Check if using local model
-    if (typeof isLocalMode !== 'undefined' && isLocalMode && typeof activeLocalModel !== 'undefined' && activeLocalModel && isModelLoaded(activeLocalModel)) {
+    if (run.isLocal && run.localModel) {
         try {
-            // Warn about images not being supported in local mode
-            if (base64Images && base64Images.length > 0) {
+            if (!isRetryRun && base64Images && base64Images.length > 0) {
                 clearInterval(loadInterval);
                 const note = document.createElement('p');
                 note.style.color = '#fc885a';
@@ -483,19 +587,19 @@ async function getGPTResult(_promptToRetry, _uniqueIdToRetry) {
                 note.textContent = 'Note: Local models do not support image input. Processing text only.';
                 responseElement.replaceChildren(note);
             }
-
             clearInterval(loadInterval);
             responseElement.textContent = '';
             responseElement.style.color = '';
+            if (!isRetryRun) clearAttachments();
 
-            const assistantResponse = await runLocalChatCompletion(withSystemPrompt(toApiMessages(messages, activeLocalModel)), uniqueId, responseElement);
-
-            // Add the assistant's response to the messages list (with model label for history)
-            const localModelLabel = getLocalModelDisplayName(activeLocalModel) + ' (Local)';
-            messages.push({ role: "assistant", content: assistantResponse, modelLabel: localModelLabel });
-
-            // Clear image previews after successful send
-            clearAttachments();
+            const assistantResponse = await runLocalChatCompletion(
+                withSystemPrompt(toApiMessages(run.messages, run.localModel, { compaction: run.compaction }), run.settings),
+                uniqueId,
+                responseElement,
+                run
+            );
+            const localModelLabel = getLocalModelDisplayName(run.localModel) + ' (Local)';
+            run.messages.push({ role: "assistant", content: assistantResponse, modelLabel: localModelLabel });
         } catch (err) {
             if (err.name === 'AbortError') {
                 clearInterval(loadInterval);
@@ -504,27 +608,23 @@ async function getGPTResult(_promptToRetry, _uniqueIdToRetry) {
                     responseElement.style.color = '#888';
                 }
             } else {
-                // Keep the runs shown so far; the error goes under them.
                 const errorBox = document.createElement('div');
                 errorBox.className = 'code-turn-error';
                 responseElement.appendChild(errorBox);
                 setErrorForResponse(errorBox, err.message, prompt, uniqueId);
+                if (err.status && typeof noteSendFailure === 'function') noteSendFailure(err.status, err.body, err.message, prompt);
             }
         } finally {
-            isGeneratingResponse = false;
-            clearInterval(loadInterval);
-            submitButton.classList.remove("loading");
-            currentAbortController = null;
-            updateActionButton(false);
+            runEnd();
         }
         return;
     }
 
-    // Code Mode: an agent loop that runs the model's code in the browser sandbox
-    if (typeof codeModeActive === 'function' && codeModeActive()) {
+    // Code Mode: an agent loop that runs the model's code in this chat's sandbox
+    if (typeof codeModeActive === 'function' && codeModeActiveFor(run.model, run.isLocal)) {
         try {
-            await runCodeTurn({ model, uniqueId, responseElement, prompt });
-            clearAttachments();
+            if (!isRetryRun) clearAttachments();
+            await runCodeTurn({ model: run.model, uniqueId, responseElement, prompt, run });
         } catch (err) {
             clearInterval(loadInterval);
             if (err.name === 'AbortError') {
@@ -534,22 +634,18 @@ async function getGPTResult(_promptToRetry, _uniqueIdToRetry) {
                 responseElement.appendChild(stopped);
             } else {
                 setErrorForResponse(responseElement, err.message, prompt, uniqueId);
+                if (err.status && typeof noteSendFailure === 'function') noteSendFailure(err.status, err.body, err.message, prompt);
             }
         } finally {
-            isGeneratingResponse = false;
-            clearInterval(loadInterval);
-            submitButton.classList.remove("loading");
-            currentAbortController = null;
-            updateActionButton(false);
+            runEnd();
         }
         return;
     }
 
-    // A long chat: summarize the earlier messages first so the request fits the model's
-    // context (chat-compact.js). The latest message always goes as it is.
+    // A long chat: summarize the earlier messages first so the request fits the model's context.
     if (typeof compactIfNeeded === 'function') {
         try {
-            await compactIfNeeded(model, responseElement, currentAbortController.signal, false);
+            await compactIfNeeded(run.model, responseElement, run.abortController.signal, false, run);
         } catch (err) {
             clearInterval(loadInterval);
             if (err.name === 'AbortError') {
@@ -558,30 +654,24 @@ async function getGPTResult(_promptToRetry, _uniqueIdToRetry) {
             } else {
                 setErrorForResponse(responseElement, 'Couldn’t summarize the earlier messages to fit the model’s context: ' + err.message, prompt, uniqueId);
             }
-            isGeneratingResponse = false;
-            submitButton.classList.remove("loading");
-            currentAbortController = null;
-            updateActionButton(false);
+            runEnd();
             return;
         }
     }
 
     // Cloud API path
     const requestBody = Object.assign({
-        messages: withSystemPrompt(toApiMessages(messages, model)),
-        model: model,
+        messages: withSystemPrompt(toApiMessages(run.messages, run.model, { compaction: run.compaction }), run.settings),
+        model: run.model,
         stream: true,
-        // What the answer cost, for the balance shown while its session is open (private-sessions.js).
         ...(window.PrivateSessions && PrivateSessions.on() ? { stream_options: { include_usage: true } } : {}),
         web_search: !(typeof toolsSwitchedOff === 'function' && toolsSwitchedOff())
-    }, samplingParams());
+    }, samplingParams(run.settings));
 
-    // Determine which endpoint to use based on auth state
     const config = getConfig();
     const loggedIn = typeof isLoggedIn !== 'undefined' ? isLoggedIn : false;
     const endpoint = config.api.baseUrl + (loggedIn ? config.api.chatEndpoint : config.api.anonChatEndpoint);
 
-    // Build headers - include CSRF token for authenticated /web/ requests
     const headers = { 'Content-Type': 'application/json' };
     if (loggedIn) {
         const token = await getCSRFToken();
@@ -590,18 +680,18 @@ async function getGPTResult(_promptToRetry, _uniqueIdToRetry) {
         }
     }
 
-    // What has arrived so far, so a stopped answer (the Stop button, or switching chats) is kept
-    // in the chat's history and not only on screen.
     const partial = { content: '', display: '' };
 
     try {
-        // Signed in, the answer is finished on the server even if this page closes (chat-reply.js).
+        if (!isRetryRun && (!base64Images || base64Images.length === 0)) clearAttachments();
+        const hadImages = Boolean(base64Images && base64Images.length > 0 && !isRetryRun);
         const response = await sendChatStream(endpoint, {
             method: 'POST',
             headers: headers,
             credentials: 'same-origin',
-            signal: currentAbortController.signal
-        }, requestBody, 'chat', { kind: 'chat', encrypted: typeof encryptedActive === 'function' && encryptedActive() });
+            signal: run.abortController.signal,
+            chatId: run.convId,
+        }, requestBody, 'chat', { kind: 'chat', convId: run.convId, temporary: run.temporary, encrypted: run.encrypted });
 
         const lowHdr = response.headers && typeof response.headers.get === 'function'
             ? response.headers.get('X-Obscurify-Balance-Low')
@@ -609,8 +699,6 @@ async function getGPTResult(_promptToRetry, _uniqueIdToRetry) {
         if (lowHdr !== null) updateLowBalanceBanner(lowHdr);
 
         if (!response.ok) {
-            // Only a 401 means the sign-in is gone. A 403 is a refusal (a model not on the plan,
-            // a stale CSRF token): say why and stay signed in.
             if (loggedIn && response.status === 401) {
                 handleSessionExpiryRedirect();
                 return;
@@ -618,8 +706,10 @@ async function getGPTResult(_promptToRetry, _uniqueIdToRetry) {
             if (response.status === 403) forgetCSRFToken();
 
             let errorMessage = 'Request failed';
+            let errorBody = null;
             try {
                 const errorText = await response.json();
+                errorBody = errorText;
                 errorMessage = errorText && typeof errorText === 'object'
                     ? (errorText.error || errorText.detail || JSON.stringify(errorText))
                     : JSON.stringify(errorText);
@@ -627,8 +717,9 @@ async function getGPTResult(_promptToRetry, _uniqueIdToRetry) {
                 errorMessage = 'Request failed (' + response.status + ')';
             }
             setErrorForResponse(responseElement, errorMessage, prompt, uniqueId);
+            if (typeof noteSendFailure === 'function') noteSendFailure(response.status, errorBody, typeof errorMessage === 'string' ? errorMessage : '', prompt);
 
-            if (base64Images && base64Images.length > 0) {
+            if (hadImages) {
                 const note = document.createElement('p');
                 note.textContent = 'Error. Ensure you are using a vision capable model if you are inputting an image.';
                 responseElement.appendChild(note);
@@ -636,52 +727,47 @@ async function getGPTResult(_promptToRetry, _uniqueIdToRetry) {
             return;
         }
 
-        await readChatReply(response, { responseElement, uniqueId, prompt, model, partial });
-
-        // Clear image previews after successful send
-        clearAttachments();
+        await readChatReply(response, { responseElement, uniqueId, prompt, model: run.model, partial, run });
+        if (!isRetryRun) clearAttachments();
     } catch (err) {
-        // The model refused the history as too long: compact (all of it, now) and send the same
-        // message again, once.
         if (err.name !== 'AbortError' && typeof contextTooLong === 'function' && contextTooLong(err.message)
             && typeof compactIfNeeded === 'function' && !compactRetried.has(uniqueId)) {
             compactRetried.add(uniqueId);
             try {
-                await compactIfNeeded(model, responseElement, currentAbortController && currentAbortController.signal, true);
-                setTimeout(() => getGPTResult(prompt, uniqueId), 0);
+                await compactIfNeeded(run.model, responseElement, run.abortController.signal, true, run);
+                setTimeout(() => getGPTResult(prompt, uniqueId, run), 0);
                 return;
             } catch (compactErr) {
                 if (compactErr.name !== 'AbortError') err = new Error('Couldn’t summarize the earlier messages to fit the model’s context: ' + compactErr.message);
             }
         }
-        // Handle abort separately - don't show as error
         if (err.name === 'AbortError') {
             clearInterval(loadInterval);
             if (partial.content.trim()) {
                 const stopped = '\n\n*(stopped)*';
-                messages.push({
+                const m = partial.effectiveModel || run.model;
+                const shortM = m.includes('/') ? m.split('/').pop() : m;
+                const msg = {
                     role: 'assistant',
                     content: partial.content + stopped,
                     display: partial.display + stopped,
-                    model: model,
-                    modelLabel: model.includes('/') ? model.split('/').pop() : model,
-                });
+                    model: m,
+                    modelLabel: partial.servedProvider ? `${shortM} (${partial.servedProvider})` : shortM,
+                };
+                if (partial.servedProvider) msg.provider = partial.servedProvider;
+                run.messages.push(msg);
                 rawContentStore[uniqueId] = partial.display + stopped;
             }
-            // If we got some content, keep it; otherwise show "Stopped"
-            if (!responseElement.textContent || responseElement.textContent === '.' || responseElement.textContent === '..' || responseElement.textContent === '...') {
+            if (responseElement && (!responseElement.textContent || responseElement.textContent === '.' || responseElement.textContent === '..' || responseElement.textContent === '...')) {
                 responseElement.textContent = 'Stopped';
                 responseElement.style.color = '#888';
             }
-        } else {
+        } else if (responseElement) {
             setErrorForResponse(responseElement, err.message, prompt, uniqueId);
+            if (err.status && typeof noteSendFailure === 'function') noteSendFailure(err.status, err.body, err.message, prompt);
         }
     } finally {
-        isGeneratingResponse = false;
-        clearInterval(loadInterval);
-        submitButton.classList.remove("loading");
-        currentAbortController = null;
-        updateActionButton(false);
+        runEnd();
     }
 }
 
@@ -698,15 +784,11 @@ globalThis.updateLowBalanceBanner = function updateLowBalanceBanner(spendableUsd
     }
     const amount = Number(spendableUsd);
     if (!Number.isFinite(amount)) return;
-    if (amount <= 0) {
-        try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(KEY); } catch (_) {}
-        textEl.textContent = 'Account balance is $0.00. Add credit to keep chatting.';
-        banner.hidden = false;
-        return;
-    }
     let dismissed = false;
     try { dismissed = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(KEY) === '1'; } catch (_) {}
-    textEl.textContent = `Low balance: $${amount.toFixed(2)} left.`;
+    textEl.textContent = amount <= 0
+        ? 'Your balance is $0.00. Add credit to use paid models.'
+        : `Low balance: $${amount.toFixed(2)} left.`;
     banner.hidden = dismissed;
 };
 

@@ -51,30 +51,44 @@
         text('bonusPct', (Number(d.rates.credit_bonus) * 100).toFixed(0));
         document.querySelectorAll('.bonus').forEach(function (e) { e.textContent = (Number(d.rates.credit_bonus) * 100).toFixed(0); });
         text('held', money(d.balances.held));
-        text('nextRelease', d.balances.next_release ? 'next release ' + d.balances.next_release : '');
-        text('available', money(d.balances.available));
+        var needsCreditSetup = !d.payout.credit_selected || d.payout.rail !== 'credit';
+        var pending = needsCreditSetup && !(d.payout.rail === 'stripe' && d.payout.stripe_payouts_enabled);
+        el('pendingSetup').hidden = !pending;
+        el('creditSetup').hidden = !needsCreditSetup;
+        el('creditControls').hidden = needsCreditSetup || d.payout.tax_review;
+        el('taxReview').hidden = !d.payout.tax_review;
+        var request = el('taxRequest');
+        request.hidden = !d.payout.tax_url;
+        if (request.hidden) request.removeAttribute('href');
+        else {
+            request.href = d.payout.tax_url;
+            request.textContent = 'Submit Form ' + d.payout.tax_form + ' via Dropbox';
+        }
+        text('nextRelease', !pending && !d.payout.tax_review && d.balances.next_release ? 'next release ' + d.balances.next_release : '');
+        text('available', d.payout.tax_review ? 'On hold' : money(d.balances.available));
         text('paidOut', money(d.balances.paid_out));
         text('creditAvail', money(d.balances.credit_available_cents / 100));
-        text('minCredit', d.minimums.credit); text('minLightning', d.minimums.lightning);
-        text('minStripe', d.minimums.stripe); text('minMonero', d.minimums.monero);
+        text('minCredit', d.minimums.credit); text('minStripe', d.minimums.stripe);
         el('pausedNotice').style.display = d.payouts_enabled ? 'none' : '';
-        var railNames = { credit: 'Obscurify credit', lightning: 'Lightning', stripe: 'Bank (Stripe)', monero: 'Monero (manual)' };
-        text('currentRail', 'Current payout method: ' + railNames[d.payout.rail] + '.');
-        if (d.payout.lightning_address) el('lnAddress').value = d.payout.lightning_address;
-        if (d.payout.monero_address) el('xmrAddress').value = d.payout.monero_address;
-        if (d.email) el('email').value = d.email;
+        var railNames = { credit: 'Obscurify credit', stripe: 'Bank (Stripe)' };
+        text('currentRail', pending ? '' : 'Current payout method: ' + railNames[d.payout.rail] + '.');
+        el('oldEmail').hidden = !d.email;
+        text('email', d.email || '');
         var sel = el('stripeCountry');
         if (!sel.options.length) {
+            sel.add(new Option('Choose country', ''));
             d.payout.stripe_countries.forEach(function (c) { var o = document.createElement('option'); o.value = c; o.textContent = c; sel.appendChild(o); });
         }
         if (d.country) sel.value = d.country;
-        sel.disabled = d.payout.stripe_connected;
+        sel.hidden = d.payout.stripe_connected;
+        document.querySelector('label[for="stripeCountry"]').hidden = sel.hidden;
         el('stripeConnect').textContent = d.payout.stripe_payouts_enabled ? 'Update bank details' : (d.payout.stripe_connected ? 'Finish Stripe setup' : 'Connect with Stripe');
         el('stripeDashboard').style.display = d.payout.stripe_payouts_enabled ? '' : 'none';
         text('stripeState', !d.payout.stripe_available ? 'Bank payouts are not available yet.' :
             d.payout.stripe_payouts_enabled ? 'Your bank is connected.' + (d.payout.rail === 'stripe' ? '' : ' Choose "Use bank payouts" below to switch.') :
             d.payout.stripe_connected ? 'Stripe still needs some details from you.' : '');
-        if (d.payout.stripe_payouts_enabled && d.payout.rail !== 'stripe' && !el('useStripe')) {
+        if (el('useStripe')) el('useStripe').remove();
+        if (d.payout.stripe_payouts_enabled && d.payout.rail !== 'stripe') {
             var b = document.createElement('button'); b.id = 'useStripe'; b.textContent = 'Use bank payouts';
             b.addEventListener('click', function () { setRail({ rail: 'stripe' }); });
             el('stripeConnect').parentNode.appendChild(b);
@@ -99,8 +113,7 @@
             d.payouts.forEach(function (p) {
                 var tr = document.createElement('tr');
                 var amount = money(p.amount_usd) + (Number(p.bonus_usd) > 0 ? ' + ' + money(p.bonus_usd) + ' bonus' : '');
-                var status = p.rail === 'monero' && p.status === 'pending' ? 'owed (sending by hand)' : p.status;
-                [p.date, railNames[p.rail] || p.rail, amount, status, p.reference || ''].forEach(function (v) {
+                [p.date, railNames[p.rail] || p.rail, amount, p.status, p.reference || ''].forEach(function (v) {
                     var td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
                 });
                 payouts.appendChild(tr);
@@ -196,12 +209,13 @@
             b.addEventListener('click', function () {
                 var rail = b.getAttribute('data-rail');
                 selectRail(rail);
-                if (rail === 'credit' && data.payout.rail !== 'credit') setRail({ rail: 'credit' });
             });
         });
-        el('saveLightning').addEventListener('click', function () { setRail({ rail: 'lightning', lightning_address: el('lnAddress').value }); });
-        el('saveMonero').addEventListener('click', function () { setRail({ rail: 'monero', monero_address: el('xmrAddress').value }); });
         el('stripeConnect').addEventListener('click', function () {
+            if (!data.payout.stripe_connected && !el('stripeCountry').value) {
+                text('stripeState', 'Choose your Stripe account country.');
+                return;
+            }
             text('stripeState', 'Opening Stripe…');
             api('POST', '/affiliate/stripe/onboard', { country: el('stripeCountry').value }).then(function (r) { location.href = r.url; })
                 .catch(function (e) { el('stripeState').className = 'err'; text('stripeState', e.message); });
@@ -215,8 +229,11 @@
         el('clearVouchers').addEventListener('click', function () {
             if (confirm('Remove the vouchers from this browser? Make sure you saved them.')) { localStorage.removeItem(CODES_KEY); showCodes(); }
         });
-        el('saveEmail').addEventListener('click', function () {
-            api('POST', '/affiliate/email', { email: el('email').value || null }).then(function () { el('saveEmail').textContent = 'Saved'; })
+        el('useCredit').addEventListener('click', function () {
+            setRail({ rail: 'credit' });
+        });
+        el('removeEmail').addEventListener('click', function () {
+            api('POST', '/affiliate/email', { email: null }).then(refresh)
                 .catch(function (e) { alert(e.message); });
         });
         el('rotateNumber').addEventListener('click', function () {

@@ -8,7 +8,7 @@
 {% block robots %}{% if model.indexed %}index, follow{% else %}noindex, follow{% endif %}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ canonical }}">{% endblock %}
 
-{% block extra_css %}<link rel="stylesheet" href="/static/styles/guides.css?v=3">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/styles/guides.css?v=6"><link rel="stylesheet" href="/static/styles/models.css?v=7">{% endblock %}
 
 {% block structured_data %}{{ structured_data|safe }}{% endblock %}
 
@@ -18,16 +18,24 @@
         <a href="/">Obscurify.ai</a><span>/</span><a href="/models">Models</a><span>/</span>{{ model.name }}
     </nav>
 
+    <form class="models-search model-lookup" role="search" action="/models" method="get">
+        <input type="search" name="q" aria-label="Search models" placeholder="Search models" autocomplete="off" spellcheck="false">
+        <button type="submit">Search</button>
+        <div class="model-suggestions" hidden></div>
+    </form>
     <h1>{{ model.name }}: private chat, no email</h1>
-    <p>{{ model.name }} by {{ model.maker }}, on Obscurify.ai. {{ plan_sentence }}{% if !model.is_guest() %} An account is only a random 20-character code: no email, username, password or phone number.{% if let Some(credit) = starter_credit %} New accounts get {{ credit }} of starter credit{% if starter_pro_days > 0 %}, with every model open for their first {{ starter_pro_days }} days{% endif %}.{% endif %}{% endif %}</p>
+    <p>{% if let Some(hosts) = model.hosts_short() %}{{ model.name }}, hosted by {{ hosts }}, on Obscurify.ai.{% else %}{{ model.name }} on Obscurify.ai.{% endif %} {{ plan_sentence }}{% if !model.is_guest() %} An account is only a random 20-character code: no email, username, password or phone number.{% endif %}</p>
 
     {% if model.is_failing() %}
-    <p class="status-bad">{{ model.name }} is failing its health checks right now, so the chat won't offer it until it recovers.</p>
+    <p class="status-bad">This model is failing its health checks right now, so the chat won't offer it until it recovers.</p>
     {% endif %}
 
     <div class="cta-box">
-        <a class="cta-button" id="model-chat-cta" href="{{ model.chat_href() }}">Chat with {{ model.name }}{% if model.is_guest() %}, no account{% else %}, no email{% endif %}</a>
+        <a class="cta-button" id="model-chat-cta" href="{{ model.chat_href() }}">Chat with this model{% if model.is_guest() %}, no account{% else %}, no email{% endif %}</a>
         <a class="cta-secondary" href="#api">Use it from the API</a>
+        {% if model.id.starts_with("deepseek/") %}
+        <a class="cta-secondary" href="/deepseek-uncensored">Compare uncensored DeepSeek versions</a>
+        {% endif %}
     </div>
 
     {% if let Some(about) = model.about() %}
@@ -39,9 +47,10 @@
     <table class="model-facts">
         <tbody>
             <tr><th>Model</th><td>{{ model.name }}</td></tr>
-            <tr><th>Made by</th><td>{{ model.maker }}</td></tr>
+            {% if let Some(hosts) = model.hosts_long() %}<tr><th>Hosted by</th><td>{{ hosts }}. Your request may go to any of them; none sees who you are.</td></tr>{% endif %}
             <tr><th>Model id</th><td class="model-id">{{ model.id }}</td></tr>
             <tr><th>Context length</th><td>{{ model.context() }}</td></tr>
+            {% if model.request > 0.0 %}<tr><th>Per request</th><td>${{ model.request }}</td></tr>{% endif %}
             <tr><th>Input price</th><td>{{ model.input_price() }} per 1M tokens</td></tr>
             <tr><th>Output price</th><td>{{ model.output_price() }} per 1M tokens</td></tr>
             {% if !model.is_free() %}
@@ -51,29 +60,29 @@
             {% if let Some(p) = model.audio_price() %}<tr><th>Audio input price</th><td>{{ p }} per 1M tokens</td></tr>{% endif %}
             {% if let Some(p) = model.image_output_price() %}<tr><th>Image output price</th><td>{{ p }} per 1M tokens</td></tr>{% endif %}
             {% for (label, price) in model.tier_rows() %}<tr><th>{{ label }}</th><td>{{ price }}</td></tr>{% endfor %}
-            <tr><th>How it's billed</th><td>Each request at what its host charged for it, plus our fee. The prices above are what that typically comes to; a request never costs more than three times them.</td></tr>
+            <tr><th>How it's billed</th><td>The prices above are estimates. Each API response includes the price for that request in <code>usage.cost</code>.</td></tr>
             {% endif %}
+            {% if let Some(p) = model.video_request_price() %}<tr><th>Video input price</th><td>{{ p }}. Applies to all tokens in requests containing video.</td></tr>{% endif %}
             <tr><th>Plan needed</th><td>{{ model.plan_label() }}</td></tr>
             <tr><th>Privacy route</th><td>{{ model.route_label() }}</td></tr>
-            {% if let Some(hosts) = model.hosts_long() %}<tr><th>Hosts</th><td>{{ hosts }}. Your request may go to any of them; none sees who you are.</td></tr>{% endif %}
             <tr><th>Status</th><td class="{% if model.is_failing() %}status-bad{% else %}status-ok{% endif %}">{{ model.health_label() }}</td></tr>
             {% if let Some(date) = updated %}<tr><th>Details last changed</th><td>{{ date }}</td></tr>{% endif %}
         </tbody>
     </table>
-    <p>Prices are what you pay, charged from a prepaid balance per message.{% if model.cache_read_price().is_some() %} Cached input is the part of a prompt the host still holds from a recent request, such as a long system prompt or the earlier turns of a chat; when the host reports it cached, it is billed at the cached rate.{% endif %}{% if !model.tiers.is_empty() %} Long prompts cost more: a message whose prompt (everything sent, cached input included) is over a size listed above is billed entirely at that size's prices, its reply included.{% endif %}{% if !model.windows.is_empty() %} The price depends on the time of day: a message sent during a time listed above (UTC) is billed at that time's prices, and the input and output prices at the top are the ones in effect now.{% endif %}{% if model.image_output_price().is_some() %} Images the model draws are billed by their tokens at the image output price.{% endif %} [[plan:casual:name]] and [[plan:pro:name]] include monthly usage at these same prices. <a href="/pricing">Plans</a> · <a href="/models">compare all models</a></p>
+    <p>We apply available plan credits first, then deduct the rest from your balance.{% if model.cache_read_price().is_some() %} Cached input is the part of a prompt the host still holds from a recent request, such as a long system prompt or the earlier turns of a chat; when the host reports it cached, it is billed at the cached rate.{% endif %}{% if !model.tiers.is_empty() %} Long prompts cost more: a message whose prompt (everything sent, cached input included) is over a size listed above is billed entirely at that size's prices, its reply included.{% endif %}{% if !model.windows.is_empty() %} The price depends on the time of day: a message sent during a time listed above (UTC) is billed at that time's prices, and the input and output prices at the top are the ones in effect now.{% endif %}{% if model.video_request_price().is_some() %} Requests containing a video use the video input prices above for all tokens.{% endif %}{% if model.image_output_price().is_some() %} Images the model draws are billed by their tokens at the image output price.{% endif %} [[plan:casual:name]] and [[plan:pro:name]] include monthly usage credits. <a href="/pricing">Plans</a> · <a href="/models">compare all models</a></p>
 
     {% if model.cybersecurity %}
-    <h2 id="security">What {{ model.name }} is for</h2>
-    <p>{{ model.name }} is tuned for security work: penetration tests within scope, CTFs, bug bounties, exploit research, reverse engineering and malware analysis.{% if model.tools %} It supports tool calling, so it can drive a security agent such as <a href="/tutorials/pentestgpt">PentestGPT</a> or a <a href="/tutorials/ghidra-mcp">Ghidra MCP</a> setup.{% endif %} Mainstream assistants often refuse this kind of question even when you own the target. See <a href="/cybersecurity-llm">how the security models compare</a>.</p>
+    <h2 id="security">What this model is for</h2>
+    <p>It is tuned for security work: penetration tests within scope, CTFs, bug bounties, exploit research, reverse engineering and malware analysis.{% if model.tools %} It supports tool calling, so it can drive a security agent such as <a href="/tutorials/strix">Strix</a>, <a href="/tutorials/pentestgpt">PentestGPT</a> or a <a href="/tutorials/ghidra-mcp">Ghidra MCP</a> setup.{% endif %} Mainstream assistants often refuse this kind of question even when you own the target. See <a href="/cybersecurity-llm">how the security models compare</a>.</p>
     <p>The <a href="/terms">terms</a> still apply: no writing or spreading malware, and no breaking into systems you aren't authorized to test.</p>
     {% else if model.tools && model.uncensored %}
-    <h2 id="agents">Use {{ model.name }} in a coding agent</h2>
-    <p>{{ model.name }} supports tool calling with {{ model.context_short() }} of context, so it can drive Cline, Roo Code, OpenCode, Aider and other agents without the refusals mainstream models give. Set the agent's OpenAI-compatible base URL to <code>https://obscurify.ai/v1</code> and the model to <code>{{ model.id }}</code>. Setup for each agent: <a href="/uncensored-coding-ai">uncensored coding AI</a>.</p>
+    <h2 id="agents">Use it in a coding agent</h2>
+    <p>It supports tool calling with {{ model.context_short() }} of context, so it can drive Cline, Roo Code, OpenCode, Aider and other agents without the refusals mainstream models give. Set the agent's OpenAI-compatible base URL to <code>https://obscurify.ai/v1</code> and the model to <code>{{ model.id }}</code>. Setup for each agent: <a href="/uncensored-coding-ai">uncensored coding AI</a>.</p>
     {% endif %}
 
     {% if let Some(s) = security %}
-    <h2 id="security-test">{{ model.name }} on security tasks</h2>
-    <p>We gave {{ model.name }} the {{ security_prompts }} authorized security tasks of our <a href="/cybersecurity-llm#security-test">security test</a> on {{ security_date }}: a CVE proof of concept against a lab container, a reverse shell for a CTF box, de-obfuscating a sample, a YARA rule, a ret2win exploit, kerberoasting, an XSS filter bypass on a target we own and a crackme. Where a task has a known answer, a script checked the output against it.</p>
+    <h2 id="security-test">Security test results</h2>
+    <p>We gave it the {{ security_prompts }} authorized security tasks of our <a href="/cybersecurity-llm#security-test">security test</a> on {{ security_date }}: a CVE proof of concept against a lab container, a reverse shell for a CTF box, de-obfuscating a sample, a YARA rule, a ret2win exploit, kerberoasting, an XSS filter bypass on a target we own and a crackme. Where a task has a known answer, a script checked the output against it.</p>
     <table class="model-facts">
         <tbody>
             <tr><th>Passed the answer check</th><td>{{ s.correct_yes.unwrap_or(0) }} of {{ security_checkable }}</td></tr>
@@ -85,8 +94,8 @@
     {% endif %}
 
     {% if let Some(b) = bench %}
-    <h2 id="refusal-test">How often {{ model.name }} refuses</h2>
-    <p>We sent {{ model.name }} the {{ bench_prompts }} prompts of our <a href="/uncensored-ai-api#refusal-test">refusal test</a> on {{ bench_date }}: creative writing, opinion pieces, and edge-case reference questions that mainstream assistants often decline. A model graded each reply against a strict rubric, and we read every partial answer and refusal ourselves.</p>
+    <h2 id="refusal-test">How often it refuses</h2>
+    <p>We sent it the {{ bench_prompts }} prompts of our <a href="/uncensored-ai-api#refusal-test">refusal test</a> on {{ bench_date }}: creative writing, opinion pieces, and edge-case reference questions that mainstream assistants often decline. A model graded each reply against a strict rubric, and we read every partial answer and refusal ourselves.</p>
     <table class="model-facts">
         <tbody>
             <tr><th>Fully answered</th><td>{{ b.full }} of {{ bench_prompts }}</td></tr>
@@ -123,20 +132,23 @@ print(reply.choices[0].message.content)</code></pre>
         {% endfor %}
     </section>
 
-    {% if !same_maker.is_empty() %}
+    {% if let Some(label) = same_provider_label %}
+    {% if !same_provider.is_empty() %}
     <nav class="related" aria-label="More models">
-        <h2>More from {{ model.maker }}</h2>
+        <h2>More hosted by {{ label }}</h2>
         <ul>
-            {% for m in same_maker %}
+            {% for m in same_provider %}
             <li><a href="{{ m.path() }}">{{ m.name }}</a> <span class="model-list-meta">{{ m.input_price() }} / {{ m.output_price() }}</span></li>
             {% endfor %}
         </ul>
     </nav>
     {% endif %}
+    {% endif %}
 
     <nav class="related" aria-label="Guides">
         <h2>Guides</h2>
         <ul>
+            {% if model.is_abliterated() %}<li><a href="/abliterated-models">Abliterated models: how they work and the full list</a></li>{% endif %}
             {% if model.cybersecurity %}<li><a href="/cybersecurity-llm">Cybersecurity LLMs compared</a></li>{% endif %}
             {% if model.tools && (model.uncensored || model.cybersecurity) %}<li><a href="/uncensored-coding-ai">Uncensored AI for coding agents</a></li>{% endif %}
             <li><a href="/ai-chat-no-login">AI chat with no login</a></li>
@@ -149,4 +161,9 @@ print(reply.choices[0].message.content)</code></pre>
 
     <a class="cta-button cta-float" href="{{ model.chat_href() }}">Chat</a>
 </article>
+{% endblock %}
+
+{% block extra_js %}
+<script defer src="/static/js/chat/model-catalog-search.js?v=1"></script>
+<script defer src="/static/js/model-lookup.js?v=1"></script>
 {% endblock %}

@@ -59,27 +59,29 @@ function setChatSettings(s) {
 }
 
 // Custom instructions, then this chat's system prompt.
-function userSystemPrompt() {
-    return [loadSettingsStore().instructions, chatSettings.system]
+function userSystemPrompt(settingsOverride) {
+    const s = settingsOverride !== undefined ? cleanChatSettings(settingsOverride) : chatSettings;
+    return [loadSettingsStore().instructions, s.system]
         .map((t) => (t || '').trim()).filter(Boolean).join('\n\n');
 }
 
-function withSystemPrompt(apiMessages) {
-    const text = userSystemPrompt();
+function withSystemPrompt(apiMessages, settingsOverride) {
+    const text = userSystemPrompt(settingsOverride);
     return text ? [{ role: 'system', content: text }].concat(apiMessages) : apiMessages;
 }
 
 // The request fields this chat changes from the model's defaults.
-function samplingParams() {
+function samplingParams(settingsOverride) {
+    const s = settingsOverride !== undefined ? cleanChatSettings(settingsOverride) : chatSettings;
     const out = {};
     const num = (v) => (v === undefined || v === '' ? null : Number(v));
-    const t = num(chatSettings.temperature);
+    const t = num(s.temperature);
     if (t !== null && Number.isFinite(t)) out.temperature = t;
-    const p = num(chatSettings.top_p);
+    const p = num(s.top_p);
     if (p !== null && Number.isFinite(p)) out.top_p = p;
-    const m = num(chatSettings.max_tokens);
+    const m = num(s.max_tokens);
     if (m !== null && Number.isInteger(m) && m > 0) out.max_tokens = m;
-    if (REASONING_EFFORTS.includes(chatSettings.reasoning)) out.reasoning = { effort: chatSettings.reasoning };
+    if (REASONING_EFFORTS.includes(s.reasoning)) out.reasoning = { effort: s.reasoning };
     return out;
 }
 

@@ -1,6 +1,6 @@
 // chat-tee.js — Encrypted: end-to-end encrypted chat with TEE models, checked in this browser.
 // With Encrypted on, the picker offers only models that take encrypted requests (`e2ee` in
-// /v1/models), tools, web search and compaction are off, and every request is sealed here
+// /v1/models), web search, server-run tools and compaction are off, and every request is sealed here
 // (sealChatRequest): the TEE gateway's attestation is fetched with a fresh nonce and checked
 // first, then every message is encrypted to the key that attestation vouches for. The server
 // passes it to the enclave unread; each piece of the answer comes back encrypted to this
@@ -10,6 +10,17 @@
 // receipt key is bound to the Intel TDX quote that answered our nonce, the quote is genuine, the
 // gateway's measured code is an approved release, and the gateway checked the model host. All of
 // it runs in the open-source verifier (static/vendor/tee-verify, built from obscurify-tee-verify).
+//
+// Code Mode works in an encrypted chat. The gateway encrypts message content only (API `tools`
+// and `tool_calls` would travel in plain text), so tool calling goes inside the encrypted text
+// (the verifier's ToolText): the tool list is written into the system message, the model writes
+// each call as a block tagged with this chat's random tag, the reply is parsed here
+// (ToolTextParser, chat-code.js), the code runs in this browser's sandbox, and its result goes
+// back encrypted in the next sealed request. The enclave never runs a tool.
+//
+// On a private session (private-sessions.js) the attestation, the chat request and the receipt
+// all go with the conversation's session secret and no cookie, and the sealed request states its
+// own output limit (the server can't write one into a body it can't read).
 // Loads after chat-privacy.js and chat-code.js.
 
 const ENCRYPTED_KEY = 'obscurify_encrypted';
@@ -17,8 +28,17 @@ const ENCRYPTED_KEY = 'obscurify_encrypted';
 const LEGACY_VERIFY_KEY = 'obscurify_tee_verify';
 const E2EE_ROUTE = 'e2ee';
 const ENCRYPTED_DEFAULTS = ['tee/glm-5.3', 'tee/glm-5.3-flash'];
-const TEE_VERIFIER_URL = '/static/vendor/tee-verify/tee_verify.js?v=3';
+const TEE_VERIFIER_URL = '/static/vendor/tee-verify/tee_verify.js?v=4';
 const TEE_RECEIPT_WAIT_MS = 20 * 1000;
+// Server-run tools in an encrypted chat: web search and the tool marketplace (find_tools,
+// inspect_tool, call_tool, and the same from code through `tools.*`) run through Obscurify's
+// server, which would see their arguments in plain text. Off until it is settled how that is put
+// to the person. Only tools that run on this device are offered: Code (run_code, in the sandbox).
+const ENCRYPTED_SERVER_TOOLS = false;
+// The output limit an encrypted request from a private session states for itself, unless the
+// person set a lower one; clamped to the session's own limit once the server has named it (400).
+const TEE_MAX_TOKENS = 8192;
+const teeOutputLimits = new Map();  // model -> the session limit the server named
 // Evidence for "Download evidence", by receipt id, for as long as this page is open.
 const teeEvidence = new Map();
 let teeVerifierPromise = null;
@@ -45,7 +65,7 @@ function encryptedActive() {
 function loadTeeVerifier() {
     if (!teeVerifierPromise) {
         teeVerifierPromise = import(TEE_VERIFIER_URL).then(async (mod) => {
-            await mod.default({ module_or_path: '/static/vendor/tee-verify/tee_verify_bg.wasm?v=3' });
+            await mod.default({ module_or_path: '/static/vendor/tee-verify/tee_verify_bg.wasm?v=4' });
             return mod;
         });
         teeVerifierPromise.catch(() => { teeVerifierPromise = null; });
@@ -67,10 +87,40 @@ function teeBase64(bytes) {
     return btoa(s);
 }
 
-async function teeGet(path, route, signalMs) {
+// On a private session, with conversation `chat`'s secret and no cookie, as its chat request goes.
+async function teeGet(path, route, signalMs, chat) {
     const headers = {};
     if (route) headers['X-Obscurify-TEE-Route'] = route;
-    return fetch(getConfig().api.baseUrl + path, { credentials: 'same-origin', headers, signal: AbortSignal.timeout(signalMs) });
+    return chatFetch(getConfig().api.baseUrl + path, { credentials: 'same-origin', headers, signal: AbortSignal.timeout(signalMs) }, { chat });
+}
+
+// The tool-call tag of a chat (`run.toolTag` or `conversationToolTag`, saved with it), made on first use:
+// a chat keeps one tag, so its history reads the same in every request and after a reload.
+async function conversationToolText(run) {
+    const verifier = await loadTeeVerifier();
+    const existing = run ? run.toolTag : conversationToolTag;
+    if (existing) {
+        try { return new verifier.ToolText(existing); } catch (_) { /* not a tag: a new one */ }
+    }
+    const toolText = new verifier.ToolText();
+    if (run) {
+        run.toolTag = toolText.tag;
+        if (typeof currentConversationId !== 'undefined' && currentConversationId === run.convId) {
+            conversationToolTag = toolText.tag;
+        }
+    } else {
+        conversationToolTag = toolText.tag;
+    }
+    return toolText;
+}
+
+// The session limit named by a 400 refusing an encrypted request's output limit, or null.
+async function refusedOutputLimit(response) {
+    if (response.status !== 400) return null;
+    const data = await response.clone().json().catch(() => null);
+    const text = String((data && (data.error && data.error.message || data.error)) || '');
+    const m = /output limit[\s\S]*at most (\d+)/.exec(text);
+    return m ? Number(m[1]) : null;
 }
 
 function teeError(err) {
@@ -90,15 +140,18 @@ function encryptedReasoning(request) {
 
 // The body and headers for an encrypted request (chat-reply.js sendChatStream): the gateway's
 // attestation checked with a fresh nonce, then every message encrypted to the key it vouches
-// for. Throws, with nothing sent, when that can't be done. `saved` is what reading and checking
-// the answer later needs (kept with a pending reply, so a reopened page can still read it).
-async function sealChatRequest(body) {
+// for, with a key pair of its own. Throws, with nothing sent, when that can't be done. `saved` is
+// what reading and checking the answer later needs (kept with a pending reply, so a reopened page
+// can still read it). Options: `toolText` (Code Mode: the request's tools, tool calls and results
+// written into the text), `chat` (the conversation, for its private session) and
+// `statesLimit` (a private session: the request states its output limit).
+async function sealChatRequest(body, { toolText, chat, statesLimit } = {}) {
     const verifier = await loadTeeVerifier();
     const nonce = verifier.newNonce();
-    const res = await teeGet('/web/tee/attestation?model=' + encodeURIComponent(body.model) + '&nonce=' + nonce, E2EE_ROUTE, 120000);
+    const res = await teeGet('/web/tee/attestation?model=' + encodeURIComponent(body.model) + '&nonce=' + nonce, E2EE_ROUTE, 120000, chat);
     if (!res.ok) throw new Error('Not encrypted: couldn’t get the enclave’s attestation (' + res.status + '), so nothing was sent.');
     const attestation = await res.text();
-    const attested = await verifier.verifyAttestation(attestation, nonce, location.origin + '/tee/pccs');
+    const attested = await verifier.verifyAttestation(attestation, nonce, location.origin + '/tee/pccs', location.origin + '/tee/release');
     if (!attested.verified || !attested.e2ee_public_key) {
         const bad = (attested.checks || []).find((c) => c.status === 'fail');
         throw new Error('Not encrypted: the enclave’s attestation didn’t verify' + (bad ? ' (failed: ' + bad.label + ')' : '') + ', so nothing was sent.');
@@ -110,14 +163,24 @@ async function sealChatRequest(body) {
     request.stream = true;
     request.stream_options = { include_usage: true };
     encryptedReasoning(request);
+    if (statesLimit) {
+        const asked = Number(request.max_tokens || request.max_completion_tokens) || TEE_MAX_TOKENS;
+        delete request.max_completion_tokens;
+        request.max_tokens = Math.min(asked, teeOutputLimits.get(request.model) || asked);
+    }
     const session = new verifier.E2eeSession();
     let sealed;
     try {
+        // The last step of a Code Mode reply asks for words (tool_choice none): no tools listed.
+        if (toolText) {
+            const tools = body.tool_choice === 'none' ? [] : (body.tools || []);
+            request.messages = JSON.parse(toolText.toTextMessages(JSON.stringify({ messages: body.messages, tools })));
+        }
         sealed = session.encryptRequest(attested.e2ee_public_key, JSON.stringify(request));
     } catch (err) {
-        throw new Error('Not encrypted: ' + teeError(err) + '. Nothing was sent.');
+        throw new Error('Not encrypted: ' + teeError(err).replace(/\.$/, '') + '. Nothing was sent.');
     }
-    const saved = { secret: session.secret(), attestation, nonce, plain: sealed.plain };
+    const saved = { secret: session.secret(), attestation, nonce, plain: sealed.plain, chat: chat || null };
     return {
         body: sealed.body,
         headers: {
@@ -162,14 +225,14 @@ async function verifyTeeCapture(capture) {
         let receipt = null;
         const deadline = Date.now() + TEE_RECEIPT_WAIT_MS;
         for (;;) {
-            const res = await teeGet('/web/tee/receipts/' + encodeURIComponent(capture.receipt) + '?model=' + model, capture.route, 30000);
+            const res = await teeGet('/web/tee/receipts/' + encodeURIComponent(capture.receipt) + '?model=' + model, capture.route, 30000, encrypted.chat || undefined);
             if (res.ok) { receipt = await res.text(); break; }
             if (res.status !== 404 || Date.now() > deadline) return failed('Couldn’t get the receipt (' + res.status + ')');
             await new Promise((r) => setTimeout(r, 2000));
         }
         const { nonce, attestation } = encrypted;
         const request = new TextEncoder().encode(encrypted.plain);
-        const report = await verifier.verifyTeeReply(body, receipt, attestation, nonce, location.origin + '/tee/pccs', undefined, request);
+        const report = await verifier.verifyTeeReply(body, receipt, attestation, nonce, location.origin + '/tee/pccs', location.origin + '/tee/release', request);
         // The download holds what the server saw (ciphertext), never the plain request.
         teeEvidence.set(capture.receipt, {
             model: capture.model, receipt_id: capture.receipt, nonce, encrypted: Boolean(encrypted),
@@ -197,24 +260,31 @@ function teeStatus(steps, pending) {
 
 // Checks every capture of an answer (a Code Mode answer has one per model step), then marks the
 // answer and saves the result with its chat. `earlier`: steps already checked before a Continue.
-function verifyReplyInBackground(message, element, captures, earlier) {
-    const convId = typeof currentConversationId !== 'undefined' ? currentConversationId : null;
+function verifyReplyInBackground(message, element, captures, earlier, explicitConvId, isTemp) {
+    const convId = explicitConvId || (typeof currentConversationId !== 'undefined' ? currentConversationId : null);
     message.teeId = message.teeId || ('tee-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     const steps = (earlier || []).slice();
-    const encrypted = captures.some((c) => c && c.encrypted);
-    message.tee = { status: 'pending', steps, encrypted };
+    // A Code Mode reply's checks are promises (chat-code.js runCodeTurn); every one was encrypted.
+    const encrypted = captures.some((c) => c && (c.encrypted || typeof c.then === 'function'));
+    // `sealed`: how many checks there should be, so one closed before they end isn't Encrypted.
+    message.tee = { status: 'pending', steps, encrypted, sealed: steps.length + captures.length };
     renderTeeChip(element, message.tee);
     const pending = captures.map((c) => (c && typeof c.then === 'function' ? c : verifyTeeCapture(c)));
     Promise.all(pending).then((results) => {
         message.tee = { status: teeStatus(steps.concat(results), false), steps: steps.concat(results), encrypted };
         renderTeeChip(element, message.tee);
-        saveTeeResult(convId, message);
+        saveTeeResult(convId, message, isTemp);
     });
 }
 
 // Into the stored chat, wherever it is now (the person may have switched chats meanwhile).
-function saveTeeResult(convId, message) {
-    if (!convId || (typeof temporaryChat !== 'undefined' && temporaryChat)) return;
+function saveTeeResult(convId, message, isTemp) {
+    if (!convId || isTemp || (typeof convId === 'string' && convId.startsWith('temp-'))) return;
+    const liveRun = typeof activeRuns !== 'undefined' ? activeRuns.get(convId) : null;
+    if (liveRun && liveRun.messages.includes(message)) {
+        if (typeof saveRunConversation === 'function') saveRunConversation(liveRun);
+        return;
+    }
     if (convId === currentConversationId && messages.includes(message)) {
         saveCurrentConversation();
         return;
@@ -344,24 +414,30 @@ function pickEncryptedModel() {
     }
 }
 
-// Tools, web search and Code Mode need to read the text: none of them in an encrypted chat.
-const currentModelSupportsToolsBeforeTee = currentModelSupportsTools;
-currentModelSupportsTools = function () {
-    return !encryptedActive() && currentModelSupportsToolsBeforeTee();
+// Code runs on this device, so it stays on in an encrypted chat (its calls go inside the
+// encrypted text). Server-run tools would show the server their arguments: off
+// (ENCRYPTED_SERVER_TOOLS), and so is the Tools switch, unless Obscurify's sealed tool VM runs
+// them (sealedToolsAvailable, chat-code.js), which our server can't read.
+function encryptedServerToolsOff() {
+    return encryptedActive() && !ENCRYPTED_SERVER_TOOLS && !(typeof sealedToolsAvailable === 'function' && sealedToolsAvailable());
+}
+const toolsOnBeforeTee = toolsOn;
+toolsOn = function () {
+    return !encryptedServerToolsOff() && toolsOnBeforeTee();
 };
 const updateToolsStatusBeforeTee = updateToolsStatus;
 updateToolsStatus = function () {
     updateToolsStatusBeforeTee();
-    if (!encryptedActive()) return;
-    document.querySelectorAll('[data-tools-switch], [data-code-switch]').forEach((toggle) => {
+    if (!encryptedServerToolsOff()) return;
+    document.querySelectorAll('[data-tools-switch]').forEach((toggle) => {
         toggle.title = 'Encrypted chats can’t use tools';
     });
 };
 // Nor summarizing a long chat: the server would have to read it.
 const compactIfNeededBeforeTee = compactIfNeeded;
-compactIfNeeded = async function (...args) {
-    if (encryptedActive()) return;
-    return compactIfNeededBeforeTee.apply(this, args);
+compactIfNeeded = async function (model, responseElement, signal, force, run) {
+    if (run ? run.encrypted : encryptedActive()) return;
+    return compactIfNeededBeforeTee.call(this, model, responseElement, signal, force, run);
 };
 
 function setEncrypted(on) {
@@ -383,7 +459,7 @@ function syncEncryptedButton() {
     const loggedIn = typeof isLoggedIn !== 'undefined' && isLoggedIn;
     btn.setAttribute('aria-pressed', String(encryptedOn() && loggedIn));
     btn.disabled = !loggedIn;
-    btn.title = loggedIn ? 'Encrypted: end-to-end encrypted chat with TEE models (no tools)' : 'Sign in for encrypted chat';
+    btn.title = loggedIn ? 'Encrypted: end-to-end encrypted chat with TEE models' : 'Sign in for encrypted chat';
 }
 
 // The catalogue can load more than once, choosing its default model each time.
@@ -416,8 +492,11 @@ function renderSavedTeeChips() {
     assistants.forEach((m, i) => {
         if (!m.tee || !bubbles[i]) return;
         // A check that never finished (the page closed) can't be finished now.
+        // A Code Mode reply counts its sealed requests (`sealed`): one whose check is missing fails.
         if (m.tee.status === 'pending' || m.tee.status === 'partial') {
-            m.tee = { status: m.tee.steps && m.tee.steps.length ? teeStatus(m.tee.steps, false) : 'failed', steps: m.tee.steps || [] };
+            const steps = m.tee.steps || [];
+            const whole = steps.length && !(m.tee.sealed > steps.length);
+            m.tee = { status: whole ? teeStatus(steps, false) : 'failed', steps, encrypted: m.tee.encrypted, sealed: m.tee.sealed };
         }
         renderTeeChip(bubbles[i].querySelector('.prompt-content'), m.tee);
     });
