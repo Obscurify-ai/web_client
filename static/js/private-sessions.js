@@ -165,6 +165,9 @@
                 : 'This needs more than the ' + (cents < 100 ? cents + '¢' : '$' + (cents / 100).toFixed(2)) + ' you have left, so nothing was sent. Pick a cheaper model, or add funds.');
         },
         start,
+        preload() {
+            return this.wasmWorks() ? load().catch(() => null) : Promise.resolve(null);
+        },
         on,
         // Signed in on this device without the account number (before private
         // sessions, or another way): the wallet needs it once (private-setup.js).
@@ -255,4 +258,11 @@
             localStorage.removeItem(STATE);
         },
     };
+    if (typeof document !== 'undefined') {
+        const startPreload = () => {
+            if (window.PrivateSessions && window.PrivateSessions.preload) window.PrivateSessions.preload();
+        };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startPreload, { once: true });
+        else startPreload();
+    }
 })();

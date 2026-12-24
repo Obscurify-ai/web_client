@@ -37,7 +37,8 @@ textarea, input, button { font: inherit; color: inherit; background: transparent
 textarea { flex: 1; min-width: 0; border: 0; padding: .625rem .75rem; resize: none; min-height: 2.875rem; max-height: 25dvh; field-sizing: content; }
 input { width: 100%; padding: .65rem; border: 1px solid var(--line); border-radius: .5rem; }
 input[type="checkbox"] { width: auto; }
-button { min-height: 2.75rem; padding: .35rem .65rem; border: 1px solid transparent; border-radius: .5rem; cursor: pointer; }
+button { min-height: 2.75rem; padding: .35rem .65rem; border: 1px solid transparent; border-radius: .5rem; cursor: pointer; touch-action: manipulation; }
+a, summary, label, [role="button"], [role="switch"], [role="option"] { touch-action: manipulation; }
 button:hover:not(:disabled) { background: #151515; }
 button:disabled { opacity: .5; cursor: default; }
 button svg { display: block; width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

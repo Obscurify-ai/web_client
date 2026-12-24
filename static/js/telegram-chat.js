@@ -238,13 +238,27 @@ function restrictionsFor(entry, plan, frontier, uncensored) {
     return '';
 }
 
+let publicCatalogPromise = null;
+function getPublicCatalog(signal) {
+    if (!publicCatalogPromise) {
+        publicCatalogPromise = Promise.all([
+            getJson('/v1/models', '', signal),
+            getJson('/frontier_models', '', signal),
+            getJson('/uncensored_models', '', signal),
+        ]).catch((err) => {
+            publicCatalogPromise = null;
+            throw err;
+        });
+    }
+    return publicCatalogPromise;
+}
+void getPublicCatalog().catch(() => {});
+
 async function signIn(key, signal) {
-    const [balance, plan, catalog, frontier, uncensored] = await Promise.all([
+    const [balance, plan, [catalog, frontier, uncensored]] = await Promise.all([
         getJson('/get_user_balance', key, signal),
         getJson('/account_tier', key, signal),
-        getJson('/v1/models', '', signal),
-        getJson('/frontier_models', '', signal),
-        getJson('/uncensored_models', '', signal),
+        getPublicCatalog(signal).catch(() => getPublicCatalog(signal)),
     ]);
     signal?.throwIfAborted();
     models = catalog.data.map((entry) => ({
@@ -256,6 +270,7 @@ async function signIn(key, signal) {
         || models.find((entry) => !entry.restriction && !entry.pricing?.prompt && !entry.pricing?.completion)
         || models.find((entry) => !entry.restriction)
         || guestModel);
+    renderModels();
 }
 
 signInForm.addEventListener('submit', async (event) => {
@@ -372,6 +387,7 @@ function renderModels() {
         button.type = 'button';
         button.textContent = entry.name || entry.id;
         button.disabled = Boolean(entry.restriction);
+        button.dataset.modelId = entry.id;
         if (entry.id === activeChat.model.id) button.setAttribute('aria-current', 'true');
         const price = entry.pricing;
         const details = document.createElement('small');
@@ -392,8 +408,15 @@ function renderModels() {
 }
 
 function showModelPicker() {
-    modelSearch.value = '';
-    renderModels();
+    if (modelSearch.value !== '' || options.childElementCount === 0) {
+        modelSearch.value = '';
+        renderModels();
+    } else {
+        for (const btn of options.children) {
+            if (btn.dataset && btn.dataset.modelId === activeChat.model.id) btn.setAttribute('aria-current', 'true');
+            else btn.removeAttribute('aria-current');
+        }
+    }
     picker.showModal();
     modelSearch.focus();
 }

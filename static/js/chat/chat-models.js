@@ -80,6 +80,9 @@ function getModelRestriction(model, access, restrictions) {
 // Cached model data for provider filtering
 let _allModels = [];
 let _modelRestrictions = {};
+let _modelsRev = 0;
+let _renderedPickerKey = '';
+let _renderedProviderKey = '';
 const FAVORITE_MODELS_STORAGE_KEY = 'obscurify_favorite_models';
 const FAVORITE_MODELS_COOKIE_NAME = 'obscurify_favorite_models';
 const MAX_FAVORITE_MODEL_LENGTH = 200;
@@ -173,12 +176,16 @@ const CATEGORY_DEFINITIONS = [
     {
         value: 'Reasoning',
         label: 'Reasoning',
-        match: (model) => modelMatchesAnyPattern(model.id, REASONING_PATTERNS)
+        match: (model) => typeof model._isReasoning === 'boolean'
+            ? model._isReasoning
+            : modelMatchesAnyPattern(model.id, REASONING_PATTERNS)
     },
     {
         value: 'Uncensored',
         label: 'Uncensored',
-        match: (model, context) => modelMatchesAnyPattern(model.id, context.uncensoredPatterns || [])
+        match: (model, context) => (typeof model._isUncensored === 'boolean' && context.uncensoredPatterns === _uncensoredPatterns)
+            ? model._isUncensored
+            : modelMatchesAnyPattern(model.id, context.uncensoredPatterns || [])
     },
     {
         value: 'Roleplay',
@@ -188,7 +195,9 @@ const CATEGORY_DEFINITIONS = [
     {
         value: 'Frontier',
         label: 'Frontier',
-        match: (model, context) => modelMatchesAnyPattern(model.id, context.frontierPatterns || [])
+        match: (model, context) => (typeof model._isFrontier === 'boolean' && context.frontierPatterns === _frontierPatterns)
+            ? model._isFrontier
+            : modelMatchesAnyPattern(model.id, context.frontierPatterns || [])
     },
     ...SPECIALIST_CATEGORIES.map((category) => ({
         value: category,
@@ -267,6 +276,9 @@ async function refreshAvailability() {
             return;
         }
         applyAvailability();
+        _modelsRev += 1;
+        _renderedPickerKey = '';
+        _renderedProviderKey = '';
         _allModels.forEach((model) => {
             const option = modelSelect.querySelector(`option[value="${CSS.escape(model.id)}"]`);
             if (!option) return;
@@ -467,10 +479,15 @@ function applyFailoverSelection(servedBy) {
         if (entry) {
             const rest = modelDisplayName(entry);
             entry.providers = plan.nextProviders;
+            entry._providers = plan.nextProviders;
             entry._searchLower = '';
             entry.name = plan.nextProviders.length === 1
                 ? formatHostSuffix(rest, plan.nextProviders[0])
                 : rest;
+            entry._displayName = stripProvider(entry.name || '', entry._providers);
+            _modelsRev += 1;
+            _renderedPickerKey = '';
+            _renderedProviderKey = '';
             if (typeof modelSelect !== 'undefined' && modelSelect && modelSelect.querySelector) {
                 const option = modelSelect.querySelector(`option[value="${CSS.escape(entry.id)}"]`);
                 if (option) {
@@ -729,7 +746,8 @@ function filterModelsForPicker(models, options) {
 
     return models
         .filter((model) => {
-            if (provider && !modelProviders(model).includes(provider)) {
+            const providers = model._providers || modelProviders(model);
+            if (provider && !providers.includes(provider)) {
                 return false;
             }
             return modelMatchesQuery(model, query);
@@ -740,7 +758,10 @@ function filterModelsForPicker(models, options) {
 // --- picker rendering -------------------------------------------------------
 
 function modelDisplayName(model) {
-    return stripProvider((model && model.name) || '', modelProviders(model));
+    if (model && typeof model._displayName === 'string') {
+        return model._displayName;
+    }
+    return stripProvider((model && model.name) || '', (model && model._providers) || modelProviders(model));
 }
 
 function syncModelPickerLabel() {
@@ -919,14 +940,21 @@ function renderProviderPicker() {
     if (!filters) {
         return;
     }
-    filters.replaceChildren();
-    if (_allModels.length === 0) {
-        return;
-    }
-
     const providerSelect = document.getElementById('provider-select');
     const selected = providerSelect ? providerSelect.value : '';
-    const entries = buildProviderEntries(_allModels, getAvailableFavoriteModelIds());
+    const favorites = getAvailableFavoriteModelIds();
+    const enc = typeof encryptedActive === 'function' && encryptedActive() ? '1' : '0';
+    const nextProvKey = [selected, favorites.join(','), enc, _modelsRev].join('\0');
+    if (nextProvKey === _renderedProviderKey && filters.childNodes && filters.childNodes.length > 0) {
+        return;
+    }
+    filters.replaceChildren();
+    if (_allModels.length === 0) {
+        _renderedProviderKey = '';
+        return;
+    }
+    _renderedProviderKey = nextProvKey;
+    const entries = buildProviderEntries(_allModels, favorites);
     const usableFirst = (list) => [...list.filter((e) => !e.locked), ...list.filter((e) => e.locked)];
 
     [['category', 'Categories'], ['provider', 'Providers']].forEach(([kind, label]) => {
@@ -1070,20 +1098,6 @@ function buildPickerRow(model, favoriteSet, canReorder, newChats) {
     heart.title = isFavorite ? 'Remove from favorites' : 'Add to favorites';
     heart.textContent = isFavorite ? '\u2665' : '\u2661';
 
-    // Hearting a model must not change which model is selected.
-    heart.addEventListener('click', (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-
-        const result = toggleFavoriteModel(model.id);
-        if (result === 'invalid') {
-            return;
-        }
-
-        populateProviderDropdown(getAvailableFavoriteModelIds());
-        renderModelPicker();
-    });
-
     row.append(text, heart);
     if (canReorder) {
         row.classList.add('model-picker-row--sortable');
@@ -1104,6 +1118,7 @@ function favoriteRowIds(list) {
 /// Save the order and redraw, with the list scrolled where it was.
 function applyFavoriteOrder(list, ids) {
     reorderFavoriteModels(ids);
+    _renderedPickerKey = '';
     const top = list.scrollTop;
     renderModelPicker();
     list.scrollTop = top;
@@ -1227,12 +1242,7 @@ function renderModelPicker() {
 
     syncModelPickerLabel();
 
-    // Hundreds of rows: opening the picker draws them, until then there's nothing to draw for.
     const panel = document.getElementById('model-picker-panel');
-    if (panel && panel.hidden) {
-        return;
-    }
-
     const search = document.getElementById('model-search');
     const query = search ? search.value : '';
     const providerSelect = document.getElementById('provider-select');
@@ -1241,16 +1251,29 @@ function renderModelPicker() {
     const provider = query.trim() && chosen === 'Favorites' ? '' : chosen;
     const favorites = getAvailableFavoriteModelIds();
     const favoriteSet = new Set(favorites);
+    const enc = typeof encryptedActive === 'function' && encryptedActive() ? '1' : '0';
+    const nextKey = [provider, query, modelSelect.value, favorites.join(','), enc, _modelsRev].join('\0');
+    if (nextKey === _renderedPickerKey && list.childNodes && list.childNodes.length > 0) {
+        if ((!panel || !panel.hidden) && !query && typeof list.querySelector === 'function') {
+            const selectedRow = list.querySelector('.model-picker-row--selected');
+            if (selectedRow && typeof selectedRow.scrollIntoView === 'function') {
+                selectedRow.scrollIntoView({ block: 'nearest' });
+            }
+        }
+        return;
+    }
 
     list.replaceChildren();
 
     if (_allModels.length === 0) {
+        _renderedPickerKey = '';
         const loading = document.createElement('p');
         loading.className = 'model-picker-empty';
         loading.textContent = 'Loading models...';
         list.appendChild(loading);
         return;
     }
+    _renderedPickerKey = nextKey;
 
     const ordering = provider === 'Favorites' && !query;
     const matches = ordering ? listedFavoriteModels()
@@ -1309,7 +1332,7 @@ function renderModelPicker() {
     });
     list.appendChild(frag);
 
-    if (!query && typeof list.querySelector === 'function') {
+    if (!query && (!panel || !panel.hidden) && typeof list.querySelector === 'function') {
         const selectedRow = list.querySelector('.model-picker-row--selected');
         if (selectedRow && typeof selectedRow.scrollIntoView === 'function') {
             selectedRow.scrollIntoView({ block: 'nearest' });
@@ -1366,20 +1389,17 @@ function openModelPicker() {
         providerSelect.value = getAvailableFavoriteModelIds().length > 0 ? 'Favorites' : '';
     }
 
-    // Last time's rows go first, or placing the panel lays every one of them out.
-    const list = document.getElementById('model-picker-list');
-    if (list) {
-        list.replaceChildren();
-    }
-    panel.hidden = false;
-    placeModelPickerPanel();
-    toggle.setAttribute('aria-expanded', 'true');
-    if (search) {
+    if (search && search.value) {
         search.value = '';
-        search.focus();
     }
+    placeModelPickerPanel();
+    panel.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
     renderModelPicker();
     renderProviderPicker();
+    if (search) {
+        search.focus();
+    }
     refreshAvailability();
 }
 
@@ -1404,7 +1424,19 @@ function selectModelFromPicker(modelId) {
 }
 
 function handlePickerRowSelection(event) {
-    if (event.target.closest && event.target.closest('.model-picker-heart, .model-picker-handle')) {
+    const heart = event.target.closest && event.target.closest('.model-picker-heart');
+    if (heart) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (toggleFavoriteModel(heart.dataset.heartFor) !== 'invalid') {
+            _renderedPickerKey = '';
+            _renderedProviderKey = '';
+            populateProviderDropdown(getAvailableFavoriteModelIds());
+            renderModelPicker();
+        }
+        return;
+    }
+    if (event.target.closest && event.target.closest('.model-picker-handle')) {
         return;
     }
     const row = event.target.closest ? event.target.closest('.model-picker-row') : null;
@@ -1624,9 +1656,14 @@ async function fetchAndPopulateModels() {
         const canAccessFrontierModels = typeof canAccessFrontier !== 'undefined' ? canAccessFrontier : false;
         const canAccessUncensoredModels = typeof canAccessUncensored !== 'undefined' ? canAccessUncensored : false;
 
-        // Pre-compute restrictions for all models
+        // Pre-compute restrictions and display/filter flags for all models.
         _modelRestrictions = {};
         _allModels.forEach(model => {
+            model._providers = modelProviders(model);
+            model._displayName = stripProvider(model.name || '', model._providers);
+            model._isReasoning = modelMatchesAnyPattern(model.id, REASONING_PATTERNS);
+            model._isFrontier = modelMatchesAnyPattern(model.id, frontierModels);
+            model._isUncensored = modelMatchesAnyPattern(model.id, uncensoredModels);
             const restriction = getModelRestriction(
                 model,
                 { loggedIn, canAccessFrontierModels, canAccessUncensoredModels },
@@ -1638,6 +1675,9 @@ async function fetchAndPopulateModels() {
         });
 
         applyAvailability();
+        _modelsRev += 1;
+        _renderedPickerKey = '';
+        _renderedProviderKey = '';
         _availabilityCheckedAt = Date.now();
 
         // Populate provider dropdown (Favorites shows up here as a category)
@@ -1688,6 +1728,11 @@ async function fetchAndPopulateModels() {
             && typeof currentConversationId !== 'undefined' && currentConversationId
             && typeof chatStore !== 'undefined' && typeof applyConversationModel === 'function') {
             applyConversationModel(chatStore.get(currentConversationId));
+        }
+        const pickerPanel = document.getElementById('model-picker-panel');
+        if (pickerPanel && pickerPanel.hidden && providerSelectElement) {
+            providerSelectElement.value = getAvailableFavoriteModelIds().length > 0 ? 'Favorites' : '';
+            renderProviderPicker();
         }
         updateModelDisplayName();
         renderModelPicker();

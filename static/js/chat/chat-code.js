@@ -48,7 +48,12 @@ let codeServer = null;
 if (codeConfig.sandboxOrigin) {
     fetch('/code_mode', { credentials: 'same-origin' })
         .then((r) => (r.ok ? r.json() : null))
-        .then((c) => { if (c && c.enabled) codeServer = c; updateToolsStatus(); })
+        .then((c) => {
+            if (c && c.enabled) {
+                codeServer = c;
+            }
+            updateToolsStatus();
+        })
         .catch(() => {});
 }
 
@@ -311,7 +316,8 @@ function getCodeSandbox(convId) {
     const key = convId || 'default';
     let entry = codeSandboxes.get(key);
     if (!entry) {
-        entry = { sandbox: new CodeSandbox(codeConfig.sandboxOrigin), lastUsed: Date.now() };
+        const sandbox = new CodeSandbox(codeConfig.sandboxOrigin);
+        entry = { sandbox, lastUsed: Date.now() };
         codeSandboxes.set(key, entry);
         // Evict oldest idle sandboxes beyond cap; never touch sandboxes of running chats.
         const idle = [...codeSandboxes.entries()]
@@ -1715,6 +1721,7 @@ async function runCodeTurn({ model, uniqueId, responseElement, from, run }) {
     const serverToolsOff = encrypted && !ENCRYPTED_SERVER_TOOLS && !sealedToolsAvailable();
     // What this reply may use, fixed for the whole reply.
     const useCode = codeOn();
+    if (useCode && codeModeAvailable()) getCodeSandbox(activeRun.convId).ensure().catch(() => {});
     const useTools = !serverToolsOff && (!separateSwitches() ? !toolsSwitchedOff() : (!toolsSwitchedOff() && codeServer.direct_tools.length > 0));
     const toolText = encrypted ? await conversationToolText(activeRun) : null;
     const turn = {

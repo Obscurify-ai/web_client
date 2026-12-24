@@ -12,6 +12,25 @@ let attachedDocs = [];
 // Files still being read: {name}, shown as chips; sending waits for them.
 const docsReading = [];
 let docsReadingDone = Promise.resolve();
+let warmDocWorker = null;
+
+function createDocWorker() {
+    if (typeof Worker !== 'function') return null;
+    try { return new Worker('/static/js/chat/docread-worker.js?v=1'); } catch (_) { return null; }
+}
+
+function takeDocWorker() {
+    const w = warmDocWorker || createDocWorker();
+    warmDocWorker = null;
+    setTimeout(() => { if (!warmDocWorker) warmDocWorker = createDocWorker(); }, 50);
+    return w;
+}
+
+if (typeof document !== 'undefined') {
+    const warmDoc = () => { setTimeout(() => { if (!warmDocWorker) warmDocWorker = createDocWorker(); }, 200); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', warmDoc, { once: true });
+    else warmDoc();
+}
 
 function readDocument(file) {
     return new Promise((resolve) => {
@@ -19,7 +38,11 @@ function readDocument(file) {
             resolve({ err: `${file.name} is over ${MAX_DOC_BYTES >> 20} MB.` });
             return;
         }
-        const worker = new Worker('/static/js/chat/docread-worker.js?v=1');
+        const worker = takeDocWorker();
+        if (!worker) {
+            resolve({ err: `Couldn't read ${file.name}.` });
+            return;
+        }
         const finish = (result) => { worker.terminate(); resolve(result); };
         worker.onmessage = (e) => finish(e.data);
         worker.onerror = () => finish({ err: `Couldn't read ${file.name}.` });

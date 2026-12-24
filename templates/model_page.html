@@ -36,6 +36,9 @@
         {% if model.id.starts_with("deepseek/") %}
         <a class="cta-secondary" href="/deepseek-uncensored">Compare uncensored DeepSeek versions</a>
         {% endif %}
+        {% if model.id.starts_with("qwen/") || model.id.starts_with("tee/qwen") %}
+        <a class="cta-secondary" href="/qwen-uncensored">Compare uncensored Qwen versions</a>
+        {% endif %}
     </div>
 
     {% if let Some(about) = model.about() %}
@@ -149,6 +152,7 @@ print(reply.choices[0].message.content)</code></pre>
         <h2>Guides</h2>
         <ul>
             {% if model.is_abliterated() %}<li><a href="/abliterated-models">Abliterated models: how they work and the full list</a></li>{% endif %}
+            {% if model.id.starts_with("qwen/") || model.id.starts_with("tee/qwen") %}<li><a href="/qwen-uncensored">Qwen uncensored and abliterated models</a></li>{% endif %}
             {% if model.cybersecurity %}<li><a href="/cybersecurity-llm">Cybersecurity LLMs compared</a></li>{% endif %}
             {% if model.tools && (model.uncensored || model.cybersecurity) %}<li><a href="/uncensored-coding-ai">Uncensored AI for coding agents</a></li>{% endif %}
             <li><a href="/ai-chat-no-login">AI chat with no login</a></li>

@@ -13,7 +13,7 @@
     const TOP_UP = '/account#voucherSection';
     const modal = document.getElementById('topup-modal');
     const panel = document.getElementById('voucherSection');   // the Add Credits panel (signed in only)
-    const SCRIPTS = ['/static/js/qrcode.min.js', '/static/js/blind-voucher.js?v=1', '/static/js/account-vouchers.js?v=21'];
+    const SCRIPTS = ['/static/js/qrcode.min.js?v=1', '/static/js/blind-voucher.js?v=1', '/static/js/account-vouchers.js?v=23'];
     let panelReady = null;
 
     // The account page's own helpers, as the shared script calls them.
@@ -41,8 +41,12 @@
     // The panel's script, once, in order; then it starts on the markup that is already in the page.
     function loadPanel() {
         if (!panelReady) {
-            panelReady = SCRIPTS.reduce((p, src) => p.then(() => loadScript(src)), Promise.resolve())
-                .then(() => window.ObscurifyCheckout && window.ObscurifyCheckout.start && window.ObscurifyCheckout.start());
+            if (window.ObscurifyCheckout && window.ObscurifyCheckout.start) {
+                panelReady = Promise.resolve().then(() => window.ObscurifyCheckout.start());
+            } else {
+                panelReady = SCRIPTS.reduce((p, src) => p.then(() => loadScript(src)), Promise.resolve())
+                    .then(() => window.ObscurifyCheckout && window.ObscurifyCheckout.start && window.ObscurifyCheckout.start());
+            }
             panelReady.catch(() => { panelReady = null; });
         }
         return panelReady;
@@ -158,4 +162,9 @@
     document.getElementById('topup-dismiss').addEventListener('click', close);
     modal.querySelector('.modal-overlay').addEventListener('click', close);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal.classList.contains('open')) close(); });
+    if (panel) {
+        const startPanel = () => { void loadPanel(); };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startPanel, { once: true });
+        else startPanel();
+    }
 })();

@@ -92,9 +92,10 @@
     <script>document.documentElement.classList.add('pad-loading');</script>
     <link rel="preload" href="/static/styles/fonts/orbitron.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/static/styles/fonts/share-tech-mono.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/static/styles/common.css?v=15">
+    <link rel="stylesheet" href="/static/styles/common.css?v=16">
     <link rel="stylesheet" href="/static/styles/chat.css?v=77">
     <link rel="stylesheet" href="/static/styles/add-credits.css?v=1">
+    <link rel="stylesheet" href="/static/vendor/katex/0.19.1/katex.min.css?v=1">
     <script defer src="/static/js/chat/chat-pad.js?v=17" onerror="document.documentElement.classList.remove('pad-loading')"></script>
 
     <!-- No meta refresh to /nojs here: a crawler that doesn't run JavaScript (Bing, often) reads it as
@@ -428,6 +429,7 @@
                     <a href="/ai-without-restrictions">Unrestricted AI</a>
                     <a href="/unblocked-ai">Unblocked AI</a>
                     <a href="/deepseek-uncensored">DeepSeek uncensored</a>
+                    <a href="/qwen-uncensored">Qwen uncensored</a>
                     <a href="/abliterated-models">Abliterated models</a>
                     <a href="/uncensored-ai-api">Uncensored AI API</a>
                     <a href="/uncensored-coding-ai">Uncensored coding AI</a>
@@ -576,7 +578,7 @@
             </div>
             <p id="topup-text" class="topup-text"></p>
             {% if logged_in %}
-            <!-- The account page's Add Credits panel: same markup, same script (account-vouchers.js, loaded on first use by chat-topup.js) -->
+            <!-- The account page's Add Credits panel: same markup, same script (account-vouchers.js, preloaded for signed-in users) -->
             <div class="deposit-section add-credits" id="voucherSection" hidden>
                 {% include "partials/add_credits_pay.html" %}
                 {% include "partials/add_credits_list.html" %}
@@ -714,37 +716,43 @@
     <script src="/static/js/first-visit.js?v=7"></script>
     <script src="/static/js/webmcp.js?v=1" defer></script>
     <script defer src="/static/js/showdown.min.js?v=1"></script>
+    <script defer src="/static/vendor/katex/0.19.1/katex.min.js?v=1"></script>
     <script defer src="/static/js/config.js?v=9"></script>
     <!-- chat.js was split into focused modules — load order matters because
          later files reference top-level bindings declared in earlier files. -->
     <script defer src="/static/js/chat/chat-dom.js?v=13"></script>
-    <script defer src="/static/js/chat/chat-markdown.js?v=12"></script>
+    <script defer src="/static/js/chat/chat-markdown.js?v=13"></script>
     <script defer src="/static/js/chat/chat-message.js?v=21"></script>
-    <script defer src="/static/js/private-sessions.js?v=35"></script>
+    <script defer src="/static/js/private-sessions.js?v=36"></script>
     <script defer src="/static/js/private-setup.js?v=8"></script>
     <script defer src="/static/js/code-upgrade.js?v=5"></script>
-    <script defer src="/static/js/chat/chat-config.js?v=13"></script>
+    <script defer src="/static/js/chat/chat-config.js?v=14"></script>
     <script defer src="/static/js/chat/model-catalog-search.js?v=1"></script>
-    <script defer src="/static/js/chat/chat-models.js?v=45"></script>
+    <script defer src="/static/js/chat/chat-models.js?v=46"></script>
     <script defer src="/static/js/chat/chat-images.js?v=10"></script>
-    <script defer src="/static/js/chat/chat-files.js?v=1"></script>
+    <script defer src="/static/js/chat/chat-files.js?v=2"></script>
     <script defer src="/static/js/chat/chat-settings.js?v=6"></script>
     <script defer src="/static/js/chat/chat-thread.js?v=4"></script>
     <script defer src="/static/js/chat/chat-reply.js?v=7"></script>
     <script defer src="/static/js/chat/chat-stream.js?v=40"></script>
-    <script defer src="/static/js/chat/chat-code.js?v=59"></script>
+    <script defer src="/static/js/chat/chat-code.js?v=60"></script>
     <script defer src="/static/js/chat/chat-composer.js?v=1"></script>
     <script defer src="/static/js/chat/chat-compact.js?v=4"></script>
     <script defer src="/static/js/chat/chat-store.js?v=5"></script>
-    <script defer src="/static/js/chat/chat-search.js?v=5"></script>
+    <script defer src="/static/js/chat/chat-search.js?v=6"></script>
     <script defer src="/static/js/chat/chat-conversations.js?v=36"></script>
     <script defer src="/static/js/chat/chat-sync.js?v=11"></script>
     <script defer src="/static/js/chat/chat-follow.js?v=1"></script>
-    <script defer src="/static/js/chat/chat-local.js?v=14"></script>
+    <script defer src="/static/js/chat/chat-local.js?v=15"></script>
     <script defer src="/static/js/chat/chat-privacy.js?v=8"></script>
-    <script defer src="/static/js/chat/chat-tee.js?v=12"></script>
-    <script defer src="/static/js/chat/chat-plans.js?v=15"></script>
-    <script defer src="/static/js/chat/chat-topup.js?v=3"></script>
+    <script defer src="/static/js/chat/chat-tee.js?v=13"></script>
+    <script defer src="/static/js/chat/chat-plans.js?v=16"></script>
+    {% if logged_in %}
+    <script defer src="/static/js/qrcode.min.js?v=1"></script>
+    <script defer src="/static/js/blind-voucher.js?v=1"></script>
+    <script defer src="/static/js/account-vouchers.js?v=23"></script>
+    {% endif %}
+    <script defer src="/static/js/chat/chat-topup.js?v=4"></script>
     {% if usage_meter %}<script defer src="/static/js/chat/chat-meter.js?v=3"></script>{% endif %}
     <script>
         // Sidebar functionality
@@ -768,14 +776,13 @@
             document.getElementById('new-conversation-btn').click();
         });
         // The model name opens the drawer as a model picker; choosing one closes it.
-        document.getElementById('topbar-model').addEventListener('click', function() {
+        document.getElementById('topbar-model').addEventListener('click', function(e) {
+            e.stopPropagation();
             sidebar.classList.add('picking-model');
             openSidebar();
-            setTimeout(function() {
-                if (document.getElementById('model-picker-panel').hidden) {
-                    document.getElementById('model-picker-toggle').click();
-                }
-            }, 0);
+            if (document.getElementById('model-picker-panel').hidden) {
+                document.getElementById('model-picker-toggle').click();
+            }
         });
         (function() {
             const label = document.getElementById('model-picker-label');

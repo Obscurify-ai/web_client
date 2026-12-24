@@ -514,4 +514,9 @@ document.addEventListener('DOMContentLoaded', () => {
         pickEncryptedModel();
         updateModelDisplayName();
     }
+    const warmTee = () => {
+        if (window.PrivateSessions && PrivateSessions.wasmWorks()) loadTeeVerifier().catch(() => {});
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(warmTee, { timeout: 1500 });
+    else setTimeout(warmTee, 150);
 });

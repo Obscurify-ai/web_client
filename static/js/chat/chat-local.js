@@ -276,9 +276,40 @@ updateModelDisplayName = function() {
     }
 };
 
-// Open the Local Mode setup modal: load the kit, then list the models that fit.
+let _localSetupReady = false;
+let _localSetupWarming = null;
+
+function warmLocalModeSetup() {
+    if (_localSetupReady) return Promise.resolve();
+    if (_localSetupWarming) return _localSetupWarming;
+    const statusEl = document.getElementById('local-requirements-status');
+    const setupEl = document.getElementById('local-model-setup');
+    const selectEl = document.getElementById('add-local-model-select');
+    if (!statusEl || !setupEl || !selectEl) return Promise.resolve();
+    _localSetupWarming = (async () => {
+        await getBak();
+        await populateLocalModelSelect(selectEl);
+        // llama.cpp runs as WebAssembly on the CPU; there is no GPU offload.
+        const ok = document.createElement('span');
+        ok.className = 'status-ok';
+        ok.textContent = '✓ Models run on your CPU, inside this tab. No GPU needed.';
+        statusEl.replaceChildren(ok);
+        setupEl.style.display = 'block';
+        _localSetupReady = true;
+    })().finally(() => {
+        _localSetupWarming = null;
+    });
+    return _localSetupWarming;
+}
+
+// Open the Local Mode setup modal: already prewarmed after startup when WASM works.
 async function openLocalModeSetup() {
     document.getElementById('local-mode-modal').classList.add('open');
+
+    if (_localSetupReady) {
+        updateEnabledModelsList();
+        return;
+    }
 
     const statusEl = document.getElementById('local-requirements-status');
     const setupEl = document.getElementById('local-model-setup');
@@ -287,14 +318,7 @@ async function openLocalModeSetup() {
     statusEl.className = 'local-requirements-status';
 
     try {
-        await getBak();
-        await populateLocalModelSelect(document.getElementById('add-local-model-select'));
-        // llama.cpp runs as WebAssembly on the CPU; there is no GPU offload.
-        const ok = document.createElement('span');
-        ok.className = 'status-ok';
-        ok.textContent = '✓ Models run on your CPU, inside this tab. No GPU needed.';
-        statusEl.replaceChildren(ok);
-        setupEl.style.display = 'block';
+        await warmLocalModeSetup();
     } catch (err) {
         const loadErr = document.createElement('span');
         loadErr.className = 'status-error';
@@ -417,6 +441,13 @@ function initLocalModeUI() {
             updateModelDisplayName();
         }
     });
+    const warmLocal = () => {
+        if (typeof WebAssembly === 'object' && (!window.PrivateSessions || PrivateSessions.wasmWorks())) {
+            warmLocalModeSetup().catch(() => {});
+        }
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(warmLocal, { timeout: 2000 });
+    else setTimeout(warmLocal, 400);
 }
 
 // BrowserAgentKit WASM runs one inference at a time per tab; queue concurrent local turns so

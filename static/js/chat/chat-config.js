@@ -102,3 +102,13 @@ function chatFetch(url, init, opts) {
 function onPrivateSession(url) {
     return Boolean(window.PrivateSessions && PrivateSessions.handles(url));
 }
+
+if (typeof document !== 'undefined') {
+    const preloadCsrf = () => {
+        if (typeof isLoggedIn !== 'undefined' && isLoggedIn && !(window.PrivateSessions && PrivateSessions.on())) {
+            void getCSRFToken();
+        }
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', preloadCsrf, { once: true });
+    else preloadCsrf();
+}

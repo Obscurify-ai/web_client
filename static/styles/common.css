@@ -661,3 +661,7 @@ code {
     display: inline-flex;
     vertical-align: -3px;
 }
+
+button, a, summary, label, [role="button"], [role="switch"], [role="option"] {
+    touch-action: manipulation;
+}

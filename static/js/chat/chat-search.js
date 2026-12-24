@@ -334,11 +334,14 @@ const ChatSearch = (function () {
     if (typeof document !== 'undefined' && typeof chatStore !== 'undefined') {
         chatStore.ready.then(() => {
             chatStore.onLocalChange(() => scheduleSyncDocs());
-            // Warm existing cached model if already in CacheStorage without hitting the network.
-            if (typeof caches !== 'undefined' && chatStore.list().length > 0) {
-                caches.open(MODEL_CACHE).then((c) => c.match(MODEL_URL)).then((hit) => {
-                    if (hit) warm();
-                }).catch(() => {});
+            if (chatStore.list().length > 0) {
+                ensureWorker();
+                // Warm existing cached model if already in CacheStorage without hitting the network.
+                if (typeof caches !== 'undefined') {
+                    caches.open(MODEL_CACHE).then((c) => c.match(MODEL_URL)).then((hit) => {
+                        if (hit) ensureModel();
+                    }).catch(() => {});
+                }
             }
         });
     }

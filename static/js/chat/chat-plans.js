@@ -19,6 +19,8 @@
     let switching = null;
     let billing = 'monthly';
     let lastTiers = [];
+    let loadedAt = 0;
+    let inflight = null;
     const longDate = (iso) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
     function pointsFor(t) {
@@ -242,16 +244,13 @@
         }
     }
 
-    async function open() {
-        message.hidden = true;
-        modal.classList.add('open');
-        if (typeof closeSidebar === 'function' && window.innerWidth < 900) closeSidebar();
-        try {
-            const [tiers, tier, bal] = await Promise.all([
-                fetch('/available_tiers').then((r) => r.json()),
-                fetch('/account_tier').then((r) => r.json()),
-                fetch('/get_user_balance').then((r) => r.json()),
-            ]);
+    function refreshPlans() {
+        if (inflight) return inflight;
+        inflight = Promise.all([
+            fetch('/available_tiers').then((r) => r.json()),
+            fetch('/account_tier').then((r) => r.json()),
+            fetch('/get_user_balance').then((r) => r.json()),
+        ]).then(([tiers, tier, bal]) => {
             if (tier && tier.tier) current = tier.tier;
             onAnnual = !!(tier && (tier.billing === 'annual' || tier.billing === 'quarterly'));
             paidUntil = tier && tier.plan_paid_until;
@@ -260,9 +259,28 @@
             balance = Number((bal && bal.balance) || 0);
             balanceEl.textContent = 'Balance: ' + usd(balance);
             render((tiers && tiers.tiers) || []);
+            loadedAt = Date.now();
+        }).finally(() => {
+            inflight = null;
+        });
+        return inflight;
+    }
+
+    async function open() {
+        message.hidden = true;
+        modal.classList.add('open');
+        if (typeof closeSidebar === 'function' && window.innerWidth < 900) closeSidebar();
+        try {
+            if (!loadedAt) {
+                await refreshPlans();
+            } else if (Date.now() - loadedAt > 15000) {
+                refreshPlans().catch(() => {});
+            }
         } catch (_) {
-            list.replaceChildren();
-            say('Could not load the plans. Check your connection.', true);
+            if (!lastTiers.length) {
+                list.replaceChildren();
+                say('Could not load the plans. Check your connection.', true);
+            }
         }
     }
 
@@ -283,4 +301,8 @@
         e.preventDefault();
         open();
     });
+    document.addEventListener('obscurify:credit-added', () => { refreshPlans().catch(() => {}); });
+    const preloadPlans = () => { refreshPlans().catch(() => {}); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', preloadPlans, { once: true });
+    else preloadPlans();
 })();

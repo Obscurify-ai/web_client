@@ -115,6 +115,7 @@ let katexLoading = null;
 const katexHtmlCache = new Map();
 
 function loadKatex() {
+    if (typeof window !== 'undefined' && window.katex) return Promise.resolve(window.katex);
     if (!katexLoading) {
         katexLoading = new Promise((resolve, reject) => {
             const css = document.createElement('link');
