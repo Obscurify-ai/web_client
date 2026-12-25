@@ -14,15 +14,15 @@
 {% block content %}
 <div class="signup-container">
     <div class="signup-header">
-        <h1>Create Account</h1>
-        <p>No email, no username, no password</p>
+        <h1 data-i18n="Create Account">Create Account</h1>
+        <p data-i18n="No email, no username, no password">No email, no username, no password</p>
     </div>
 
     <div class="signup-card">
         <div id="createStep">
             <div class="info-box">
-                <h4>How it works</h4>
-                <p>Your browser generates your account code, save it and keep it secret</p>
+                <h4 data-i18n="How it works">How it works</h4>
+                <p data-i18n="Your browser generates your account code, save it and keep it secret">Your browser generates your account code, save it and keep it secret</p>
             </div>
 
             <div id="affBanner" class="aff-banner" style="display:none;">
@@ -47,21 +47,21 @@
                 <p class="tos-checkbox" style="font-size: 0.85rem; color: #9aa1aa; margin: 0 0 12px 0;">
                     How we handle your data is in the <a href="/privacy" target="_blank">Privacy Policy</a>.
                 </p>
-                <button type="submit" class="submit-btn" id="createBtn">Create Account</button>
+                <button type="submit" class="submit-btn" id="createBtn" data-i18n="Create Account">Create Account</button>
             </form>
         </div>
 
         <div id="savedStep" style="display:none; text-align: center;">
-            <h3 style="color: #fff; margin: 0 0 4px 0;">Your account code</h3>
-            <p style="color: #aaa; margin: 0;">Write it down. Lose it and the account is gone.</p>
+            <h3 style="color: #fff; margin: 0 0 4px 0;" data-i18n="Your account code">Your account code</h3>
+            <p style="color: #aaa; margin: 0;" data-i18n="Write it down. Lose it and the account is gone.">Write it down. Lose it and the account is gone.</p>
             <div class="account-number-box" id="accountNumber" title="Tap to copy" style="cursor: pointer;"></div>
             <p id="unusedNotice" style="display:none; color: #aaa; font-size: 0.9em; margin: 0 0 12px 0;"></p>
-            <p id="copyNumberHint" style="color: #9aa1aa; font-size: 0.8rem; text-align: center; margin: -6px 0 12px 0;">Tap the code to copy it.</p>
+            <p id="copyNumberHint" style="color: #9aa1aa; font-size: 0.8rem; text-align: center; margin: -6px 0 12px 0;" data-i18n="Tap the code to copy it.">Tap the code to copy it.</p>
             <label class="saved-check">
                 <input type="checkbox" id="savedCheck">
-                I have saved my account code
+                <span data-i18n="I have saved my account code">I have saved my account code</span>
             </label>
-            <button type="button" class="submit-btn" id="continueBtn" disabled>Start Chatting</button>
+            <button type="button" class="submit-btn" id="continueBtn" disabled data-i18n="Start Chatting">Start Chatting</button>
         </div>
 
         <div id="errorDisplay" style="display:none;">
@@ -71,12 +71,16 @@
         </div>
     </div>
 
-    <p class="login-link">Already have an account? <a href="/account">Sign in</a></p>
+    <p class="login-link">Already have an account? <a href="/account" data-i18n="Sign in">Sign in</a></p>
+    <div style="text-align: center; margin-top: 12px;">
+        <select id="signup-language-select" data-language-select aria-label="Language" data-i18n-aria-label="Language" style="padding: 8px 12px; font-size: 0.88rem; color: #aaa; background: #0a0a0a; border: 1px solid #2a2a2a; border-radius: 8px;"></select>
+    </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
-<script src="/static/js/private-sessions.js?v=36"></script>
+<script src="/static/js/i18n.js?v=2"></script>
+<script src="/static/js/private-sessions.js?v=37"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     // Affiliate code: from this page's link, else the last affiliate link this

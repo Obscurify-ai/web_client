@@ -160,13 +160,13 @@
         <div class="sidebar-content">
             <a href="/android" class="sidebar-app-link" id="sidebar-app-link">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
-                Get the Android app
+                <span data-i18n="Get the Android app">Get the Android app</span>
             </a>
 
             <!-- Model selection. Local Mode is switched by the Local quick button below. -->
             <div class="sidebar-section sidebar-section-model">
                 <div class="model-section-header">
-                    <h4 class="sidebar-section-title">Model</h4>
+                    <h4 class="sidebar-section-title" data-i18n="Model">Model</h4>
                 </div>
 
                 <!-- Cloud Model Dropdowns (Provider + Model) -->
@@ -174,7 +174,7 @@
                     <!-- The category/provider filter: chips inside the model picker
                          (#model-picker-filters) drive this hidden select. -->
                     <select id="provider-select" class="sidebar-model-select sidebar-provider-select model-select-native" tabindex="-1" aria-hidden="true">
-                        <option value="">All models</option>
+                        <option value="" data-i18n="All models">All models</option>
                     </select>
 
                     <!-- Searchable model picker. It drives #model-select, which stays in the
@@ -182,7 +182,7 @@
                     <div id="model-picker" class="model-picker">
                         <button type="button" id="model-picker-toggle" class="model-picker-toggle"
                                 aria-haspopup="listbox" aria-expanded="false" aria-controls="model-picker-panel">
-                            <span id="model-picker-label" class="model-picker-label">Loading models...</span>
+                            <span id="model-picker-label" class="model-picker-label" data-i18n="Loading models...">Loading models...</span>
                             <svg class="model-picker-caret" viewBox="0 0 12 8" aria-hidden="true" focusable="false">
                                 <path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" stroke-width="1.6"
                                       stroke-linecap="round" stroke-linejoin="round"/>
@@ -190,11 +190,11 @@
                         </button>
                         <div id="model-picker-panel" class="model-picker-panel" hidden>
                             <input type="text" id="model-search" class="model-picker-search"
-                                   placeholder="Search models..." autocomplete="off" spellcheck="false"
-                                   aria-label="Search models">
+                                   placeholder="Search models..." data-i18n-placeholder="Search models..." autocomplete="off" spellcheck="false"
+                                   aria-label="Search models" data-i18n-aria-label="Search models">
                             <div id="model-picker-filters" class="model-picker-filters"></div>
                             <div id="model-picker-list" class="model-picker-list" role="listbox" aria-label="Models"></div>
-                            <a href="/models" class="model-picker-cards">All models</a>
+                            <a href="/models" class="model-picker-cards" data-i18n="All models">All models</a>
                         </div>
                     </div>
 
@@ -207,10 +207,10 @@
                 <!-- Local Model Dropdown (hidden until local mode selected) -->
                 <div id="local-model-section" class="model-dropdown-section" style="display: none;">
                     <select id="local-model-select" class="sidebar-model-select">
-                        <option value="">No local models</option>
+                        <option value="" data-i18n="No local models">No local models</option>
                     </select>
                     <p class="local-model-status" id="local-model-status"></p>
-                    <button type="button" class="local-manage-btn" id="local-manage-btn">Manage local models</button>
+                    <button type="button" class="local-manage-btn" id="local-manage-btn" data-i18n="Manage local models">Manage local models</button>
                 </div>
             </div>
 
@@ -218,31 +218,31 @@
             <div class="sidebar-section sidebar-section-quick" role="group" aria-label="Quick controls">
                 <button type="button" class="quick-btn" id="temp-chat-btn" aria-pressed="false" title="Temporary chat: not saved in this browser">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"></circle><path d="M12 7v5l3 2"></path></svg>
-                    <span>Temp</span>
+                    <span data-i18n="Temp">Temp</span>
                 </button>
                 <button type="button" class="quick-btn" id="local-mode-btn" aria-pressed="false" title="Local Mode: run a model on this device">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path></svg>
-                    <span>Local</span>
+                    <span data-i18n="Local">Local</span>
                 </button>
                 <button type="button" class="quick-btn" id="encrypted-btn" aria-pressed="false" title="Encrypted: end-to-end encrypted chat with TEE models (no tools)">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
-                    <span>E2EE</span>
+                    <span data-i18n="E2EE">E2EE</span>
                 </button>
                 <a href="http://obscurizgk4wr5bg5fatq5tedqszcjrbgkot6qw7tnip74bakp6oztid.onion/" class="quick-btn" id="tor-btn" target="_blank" rel="noopener" title="Tor Mode: open our onion site">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="13" r="8"></circle><circle cx="12" cy="13" r="5"></circle><circle cx="12" cy="13" r="2"></circle></svg>
-                    <span>Tor</span>
+                    <span data-i18n="Tor">Tor</span>
                 </a>
                 <button type="button" class="quick-btn quick-btn-danger" id="wipe-btn" title="Delete every chat, setting and local model in this browser">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>
-                    <span>Wipe</span>
+                    <span data-i18n="Wipe">Wipe</span>
                 </button>
             </div>
 
             <!-- Conversations Section -->
             <div class="sidebar-section sidebar-section-chats">
                 <div class="sidebar-section-header">
-                    <h4 class="sidebar-section-title">Conversations</h4>
-                    <button id="new-conversation-btn" class="new-conversation-btn" title="New conversation">
+                    <h4 class="sidebar-section-title" data-i18n="Conversations">Conversations</h4>
+                    <button id="new-conversation-btn" class="new-conversation-btn" title="New conversation" data-i18n-title="New conversation">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <line x1="12" y1="5" x2="12" y2="19"></line>
                             <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -250,12 +250,12 @@
                     </button>
                 </div>
                 <div id="conversation-search-bar" class="conversation-search-bar" hidden>
-                    <input type="search" id="conversation-search" class="conversation-search" placeholder="Search titles and chats" aria-label="Search chats" autocomplete="off" spellcheck="false">
-                    <button type="button" id="conversation-search-recent" class="conversation-search-sort" aria-pressed="false" title="Newest first" hidden>Recent</button>
-                    <button type="button" id="conversation-search-clear" class="conversation-search-clear" aria-label="Clear search" hidden>×</button>
+                    <input type="search" id="conversation-search" class="conversation-search" placeholder="Search titles and chats" data-i18n-placeholder="Search titles and chats" aria-label="Search chats" autocomplete="off" spellcheck="false">
+                    <button type="button" id="conversation-search-recent" class="conversation-search-sort" aria-pressed="false" title="Newest first" data-i18n="Recent" hidden>Recent</button>
+                    <button type="button" id="conversation-search-clear" class="conversation-search-clear" aria-label="Clear search" data-i18n-aria-label="Clear search" hidden>×</button>
                 </div>
                 <div id="conversations-list" class="conversations-list">
-                    <p class="conversations-empty">Loading chats…</p>
+                    <p class="conversations-empty" data-i18n="Loading chats…">Loading chats…</p>
                 </div>
             </div>
         </div>
@@ -264,22 +264,22 @@
         <div class="sidebar-account">
             <div id="account-status">
                 {% if logged_in %}
-                <p class="sidebar-status sidebar-status-centered">Signed in</p>
+                <p class="sidebar-status sidebar-status-centered" data-i18n="Signed in">Signed in</p>
                 {% if needs_migration %}
                 <p class="sidebar-note" style="color: #fbbf24;">Password sign-in is being retired. <a href="/account" style="color: #fbbf24; text-decoration: underline;">Switch to an account code</a>.</p>
                 {% endif %}
-                <button type="button" id="plan-status" class="sidebar-plan" data-plan="{{ plan }}">{{ plan_name }} plan<span class="sidebar-plan-change">Change</span></button>
+                <button type="button" id="plan-status" class="sidebar-plan" data-plan="{{ plan }}">{{ plan_name }} plan<span class="sidebar-plan-change" data-i18n="Change">Change</span></button>
                 {% if usage_meter %}<a href="/account#usageSection" id="usage-meter" class="usage-meter" hidden aria-label="Usage"></a>{% endif %}
                 {% if plan != "pro" %}
-                <button type="button" id="upgrade-btn" class="sidebar-btn sidebar-btn-primary">Upgrade</button>
+                <button type="button" id="upgrade-btn" class="sidebar-btn sidebar-btn-primary" data-i18n="Upgrade">Upgrade</button>
                 {% endif %}
-                <a href="/account" class="sidebar-link sidebar-link-centered">Manage Account</a>
-                <button id="logout-btn" class="sidebar-btn sidebar-btn-secondary">Sign Out</button>
+                <a href="/account" class="sidebar-link sidebar-link-centered" data-i18n="Manage Account">Manage Account</a>
+                <button id="logout-btn" class="sidebar-btn sidebar-btn-secondary" data-i18n="Sign Out">Sign Out</button>
                 {% else %}
-                <p class="sidebar-status guest-status sidebar-status-centered">Guest Mode</p>
-                <p class="sidebar-note">Create an anonymous account to use more models</p>
-                <a href="/signup" class="sidebar-btn sidebar-btn-primary">Create Account</a>
-                <a href="/account?next=/" class="sidebar-link sidebar-link-centered">Sign In</a>
+                <p class="sidebar-status guest-status sidebar-status-centered" data-i18n="Guest Mode">Guest Mode</p>
+                <p class="sidebar-note" data-i18n="Create an anonymous account to use more models">Create an anonymous account to use more models</p>
+                <a href="/signup" class="sidebar-btn sidebar-btn-primary" data-i18n="Create Account">Create Account</a>
+                <a href="/account?next=/" class="sidebar-link sidebar-link-centered" data-i18n="Sign In">Sign In</a>
                 {% endif %}
                 <span id="plan-needs" hidden data-frontier="[[needs:frontier]]" data-uncensored="[[needs:uncensored]]"></span>
             </div>
@@ -294,22 +294,22 @@
             <!-- Closed by default to keep the sidebar clean. The guide links live at the
                  bottom of the landing page, so crawlers still reach them from the home page. -->
             <details class="sidebar-more">
-                <summary>More info</summary>
+                <summary data-i18n="More info">More info</summary>
                 <nav class="sidebar-more-links" aria-label="About Obscurify">
-                    <a href="/tools">Tools</a>
-                    <a href="/models">All models</a>
-                    <a href="/about">About</a>
-                    <a href="/faq">FAQ</a>
-                    <a href="/tutorials">Tutorials</a>
-                    <a href="/api-docs">API docs</a>
-                    <a href="/guides">Guides</a>
+                    <a href="/tools" data-i18n="Tools">Tools</a>
+                    <a href="/models" data-i18n="All models">All models</a>
+                    <a href="/about" data-i18n="About">About</a>
+                    <a href="/faq" data-i18n="FAQ">FAQ</a>
+                    <a href="/tutorials" data-i18n="Tutorials">Tutorials</a>
+                    <a href="/api-docs" data-i18n="API docs">API docs</a>
+                    <a href="/guides" data-i18n="Guides">Guides</a>
                 </nav>
             </details>
             <div class="sidebar-legal-links">
-                <a href="/privacy">Privacy</a> |
-                <a href="/terms">TOS</a> |
-                <a href="/canary">Canary</a> |
-                <a href="/contact">Support</a>
+                <a href="/privacy" data-i18n="Privacy">Privacy</a> |
+                <a href="/terms" data-i18n="TOS">TOS</a> |
+                <a href="/canary" data-i18n="Canary">Canary</a> |
+                <a href="/contact" data-i18n="Support">Support</a>
             </div>
         </div>
     </aside>
@@ -353,39 +353,39 @@
                         <div id="input-container">
                             <div id="prompt-input"
                                  contenteditable="true"
-                                 data-placeholder="Chatting anonymously"></div>
+                                 data-placeholder="Chatting anonymously" data-i18n-data-placeholder="Chatting anonymously"></div>
 
                             <!-- One + button for everything besides Send: attach, tools, chat settings (chat-composer.js) -->
                             <div class="composer-menu" data-composer-menu>
-                                <button type="button" class="composer-plus" aria-haspopup="true" aria-expanded="false" title="Attach, tools and chat settings">
+                                <button type="button" class="composer-plus" aria-haspopup="true" aria-expanded="false" title="Attach, tools and chat settings" data-i18n-title="Attach, tools and chat settings">
                                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                                     <span class="composer-plus-dot" data-settings-dot hidden></span>
                                 </button>
                                 <div class="composer-menu-panel" role="menu" hidden>
                                     <label class="composer-menu-item" role="menuitem" data-composer-attach>
                                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg>
-                                        <span class="composer-menu-label">Attach files</span>
+                                        <span class="composer-menu-label" data-i18n="Attach files">Attach files</span>
                                         <input type="file" id="image-input" multiple>
                                     </label>
                                     <button type="button" class="composer-menu-item tools-switch" role="switch" aria-checked="true" title="Turn tools on or off" data-tools-switch hidden>
                                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>
-                                        <span class="composer-menu-label">Tools</span>
+                                        <span class="composer-menu-label" data-i18n="Tools">Tools</span>
                                         <span class="composer-switch" aria-hidden="true"></span>
                                     </button>
                                     <button type="button" class="composer-menu-item tools-switch" role="switch" aria-checked="true" title="Turn code on or off" data-code-switch hidden>
                                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg>
-                                        <span class="composer-menu-label">Code</span>
+                                        <span class="composer-menu-label" data-i18n="Code">Code</span>
                                         <span class="composer-switch" aria-hidden="true"></span>
                                     </button>
                                     <button type="button" class="composer-menu-item" role="menuitem" data-composer-settings>
                                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
-                                        <span class="composer-menu-label">Chat settings</span>
+                                        <span class="composer-menu-label" data-i18n="Chat settings">Chat settings</span>
                                         <span class="chat-settings-dot" data-settings-dot hidden></span>
                                     </button>
                                 </div>
                             </div>
 
-                            <button type="button" id="submit-button" title="Send message">
+                            <button type="button" id="submit-button" title="Send message" data-i18n-title="Send message">
                                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                                     <path d="M12 20V5M5 12l7-7 7 7"/>
                                 </svg>
@@ -509,39 +509,39 @@
 
                 <div id="chat-prompt-input"
                      contenteditable="true"
-                     data-placeholder="Chatting anonymously"></div>
+                     data-placeholder="Chatting anonymously" data-i18n-data-placeholder="Chatting anonymously"></div>
 
                 <!-- One + button for everything besides Send: attach, tools, chat settings (chat-composer.js) -->
                 <div class="composer-menu" data-composer-menu>
-                    <button type="button" class="composer-plus" aria-haspopup="true" aria-expanded="false" title="Attach, tools and chat settings">
+                    <button type="button" class="composer-plus" aria-haspopup="true" aria-expanded="false" title="Attach, tools and chat settings" data-i18n-title="Attach, tools and chat settings">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                         <span class="composer-plus-dot" data-settings-dot hidden></span>
                     </button>
                     <div class="composer-menu-panel" role="menu" hidden>
                         <label class="composer-menu-item" role="menuitem" data-composer-attach>
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg>
-                            <span class="composer-menu-label">Attach files</span>
+                            <span class="composer-menu-label" data-i18n="Attach files">Attach files</span>
                             <input type="file" id="chat-image-input" multiple>
                         </label>
                         <button type="button" class="composer-menu-item tools-switch" role="switch" aria-checked="true" title="Turn tools on or off" data-tools-switch hidden>
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>
-                            <span class="composer-menu-label">Tools</span>
+                            <span class="composer-menu-label" data-i18n="Tools">Tools</span>
                             <span class="composer-switch" aria-hidden="true"></span>
                         </button>
                         <button type="button" class="composer-menu-item tools-switch" role="switch" aria-checked="true" title="Turn code on or off" data-code-switch hidden>
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg>
-                            <span class="composer-menu-label">Code</span>
+                            <span class="composer-menu-label" data-i18n="Code">Code</span>
                             <span class="composer-switch" aria-hidden="true"></span>
                         </button>
                         <button type="button" class="composer-menu-item" role="menuitem" data-composer-settings>
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
-                            <span class="composer-menu-label">Chat settings</span>
+                            <span class="composer-menu-label" data-i18n="Chat settings">Chat settings</span>
                             <span class="chat-settings-dot" data-settings-dot hidden></span>
                         </button>
                     </div>
                 </div>
 
-                <button type="button" id="chat-submit-button" title="Send message">
+                <button type="button" id="chat-submit-button" title="Send message" data-i18n-title="Send message">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                                     <path d="M12 20V5M5 12l7-7 7 7"/>
                                 </svg>
@@ -627,74 +627,82 @@
 
     <dialog id="chat-settings-dialog" class="chat-settings-dialog" aria-labelledby="chat-settings-title">
         <form method="dialog" class="chat-settings-form" onsubmit="return false">
-            <h2 id="chat-settings-title">Chat settings</h2>
-            <p class="chat-settings-note">Kept in this browser only. Empty fields use the model's defaults.</p>
+            <h2 id="chat-settings-title" data-i18n="Chat settings">Chat settings</h2>
+            <p class="chat-settings-note" data-i18n="Kept in this browser only. Empty fields use the model's defaults.">Kept in this browser only. Empty fields use the model's defaults.</p>
 
             <section class="chat-settings-section">
-                <h3>This chat</h3>
+                <h3 data-i18n="App">App</h3>
                 <div class="chat-settings-row">
-                    <label for="settings-preset">Preset</label>
+                    <label for="settings-language" data-i18n="Language">Language</label>
+                    <select id="settings-language" data-language-select></select>
+                </div>
+            </section>
+
+            <section class="chat-settings-section">
+                <h3 data-i18n="This chat">This chat</h3>
+                <div class="chat-settings-row">
+                    <label for="settings-preset" data-i18n="Preset">Preset</label>
                     <select id="settings-preset"></select>
-                    <button type="button" id="settings-preset-save" class="chat-settings-small">Save as preset</button>
-                    <button type="button" id="settings-preset-delete" class="chat-settings-small" hidden>Delete</button>
+                    <button type="button" id="settings-preset-save" class="chat-settings-small" data-i18n="Save as preset">Save as preset</button>
+                    <button type="button" id="settings-preset-delete" class="chat-settings-small" data-i18n="Delete" hidden>Delete</button>
                 </div>
                 <label class="chat-settings-check" id="settings-new-chats-row" hidden>
-                    <input type="checkbox" id="settings-new-chats"> Start new chats with this preset
+                    <input type="checkbox" id="settings-new-chats"> <span data-i18n="Start new chats with this preset">Start new chats with this preset</span>
                 </label>
-                <label for="settings-system">System prompt</label>
+                <label for="settings-system" data-i18n="System prompt">System prompt</label>
                 <textarea id="settings-system" rows="4" placeholder="How the model should act in this chat, e.g. You are a terse senior engineer."></textarea>
                 <div class="chat-settings-grid">
-                    <label>Temperature
+                    <label><span data-i18n="Temperature">Temperature</span>
                         <input type="number" id="settings-temperature" min="0" max="2" step="0.1" placeholder="default" inputmode="decimal">
                     </label>
-                    <label>Top-p
+                    <label><span data-i18n="Top-p">Top-p</span>
                         <input type="number" id="settings-top-p" min="0" max="1" step="0.05" placeholder="default" inputmode="decimal">
                     </label>
-                    <label>Max reply tokens
+                    <label><span data-i18n="Max reply tokens">Max reply tokens</span>
                         <input type="number" id="settings-max-tokens" min="1" step="1" placeholder="default" inputmode="numeric">
                     </label>
-                    <label>Reasoning effort
+                    <label><span data-i18n="Reasoning effort">Reasoning effort</span>
                         <select id="settings-reasoning">
-                            <option value="">Default</option>
-                            <option value="low">Low</option>
-                            <option value="medium">Medium</option>
-                            <option value="high">High</option>
+                            <option value="" data-i18n="Default">Default</option>
+                            <option value="low" data-i18n="Low">Low</option>
+                            <option value="medium" data-i18n="Medium">Medium</option>
+                            <option value="high" data-i18n="High">High</option>
                         </select>
                     </label>
                 </div>
             </section>
 
             <section class="chat-settings-section">
-                <h3>All chats</h3>
-                <label for="settings-instructions">Custom instructions</label>
+                <h3 data-i18n="All chats">All chats</h3>
+                <label for="settings-instructions" data-i18n="Custom instructions">Custom instructions</label>
                 <textarea id="settings-instructions" rows="4" placeholder="What the model should know about you and how you like answers, in every chat."></textarea>
             </section>
 
             <div class="chat-settings-actions">
-                <button type="button" id="settings-done" class="chat-settings-done">Done</button>
+                <button type="button" id="settings-done" class="chat-settings-done" data-i18n="Done">Done</button>
             </div>
         </form>
     </dialog>
 
     <dialog id="private-setup" class="wipe-dialog private-setup" aria-labelledby="private-setup-title">
         <form method="dialog" onsubmit="return false">
-            <p id="private-setup-title" class="wipe-title">Make your chats private here</p>
+            <p id="private-setup-title" class="wipe-title" data-i18n="Make your chats private here">Make your chats private here</p>
             <p>You signed in here before private chats existed. Enter your account code (or number) once on this device, and after that we can't tell which chats are yours. <a href="/blog/unlinkable_inference" target="_blank" rel="noopener">How this works</a></p>
-            <label for="private-setup-number" class="private-setup-label">Account code</label>
+            <label for="private-setup-number" class="private-setup-label" data-i18n="Account code">Account code</label>
             <input type="text" id="private-setup-number" autocomplete="off" autocapitalize="none" spellcheck="false">
             <p class="private-setup-error" id="private-setup-error" hidden></p>
             <div class="wipe-actions">
-                <button type="button" id="private-setup-later" class="wipe-cancel">Not now</button>
-                <button type="submit" id="private-setup-go" class="private-setup-go">Turn on</button>
+                <button type="button" id="private-setup-later" class="wipe-cancel" data-i18n="Not now">Not now</button>
+                <button type="submit" id="private-setup-go" class="private-setup-go" data-i18n="Turn on">Turn on</button>
             </div>
         </form>
     </dialog>
     <dialog id="wipe-dialog" class="wipe-dialog" aria-labelledby="wipe-title">
-        <p id="wipe-title" class="wipe-title">Wipe this browser?</p>
+        <p id="wipe-title" class="wipe-title" data-i18n="Wipe this browser?">Wipe this browser?</p>
         <p>Deletes every chat, chat setting and downloaded local model saved here, and the synced copy of your chats. It can't be undone. You stay signed in, and vouchers you haven't redeemed are kept.</p>
         <div class="wipe-actions">
-            <button type="button" id="wipe-cancel" class="wipe-cancel">Cancel</button>
-            <button type="button" id="wipe-confirm" class="wipe-confirm">Wipe</button>
+            <button type="button" id="wipe-cancel" class="wipe-cancel" data-i18n="Cancel">Cancel</button>
+            <button type="button" id="wipe-confirm" class="wipe-confirm" data-i18n="Wipe">Wipe</button>
         </div>
     </dialog>
     <script>
@@ -751,6 +759,7 @@
             } catch (_) {}
         })();
     </script>
+    <script defer src="/static/js/i18n.js?v=2"></script>
     <script defer src="/static/js/first-visit.js?v=7"></script>
     <script src="/static/js/webmcp.js?v=1" defer></script>
     <script defer src="/static/js/showdown.min.js?v=1"></script>
@@ -760,15 +769,15 @@
     <script defer src="/static/js/chat/chat-dom.js?v=13"></script>
     <script defer src="/static/js/chat/chat-markdown.js?v=13"></script>
     <script defer src="/static/js/chat/chat-message.js?v=21"></script>
-    <script defer src="/static/js/private-sessions.js?v=36"></script>
+    <script defer src="/static/js/private-sessions.js?v=37"></script>
     <script defer src="/static/js/private-setup.js?v=8"></script>
     <script defer src="/static/js/code-upgrade.js?v=5"></script>
     <script defer src="/static/js/chat/chat-config.js?v=14"></script>
     <script defer src="/static/js/chat/model-catalog-search.js?v=2"></script>
-    <script defer src="/static/js/chat/chat-models.js?v=48"></script>
+    <script defer src="/static/js/chat/chat-models.js?v=49"></script>
     <script defer src="/static/js/chat/chat-images.js?v=10"></script>
     <script defer src="/static/js/chat/chat-files.js?v=2"></script>
-    <script defer src="/static/js/chat/chat-settings.js?v=6"></script>
+    <script defer src="/static/js/chat/chat-settings.js?v=7"></script>
     <script defer src="/static/js/chat/chat-thread.js?v=4"></script>
     <script defer src="/static/js/chat/chat-reply.js?v=7"></script>
     <script defer src="/static/js/chat/chat-stream.js?v=40"></script>
@@ -777,7 +786,7 @@
     <script defer src="/static/js/chat/chat-compact.js?v=4"></script>
     <script defer src="/static/js/chat/chat-store.js?v=5"></script>
     <script defer src="/static/js/chat/chat-search.js?v=6"></script>
-    <script defer src="/static/js/chat/chat-conversations.js?v=36"></script>
+    <script defer src="/static/js/chat/chat-conversations.js?v=37"></script>
     <script defer src="/static/js/chat/chat-sync.js?v=11"></script>
     <script defer src="/static/js/chat/chat-follow.js?v=1"></script>
     <script defer src="/static/js/chat/chat-local.js?v=16"></script>

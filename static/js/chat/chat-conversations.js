@@ -532,7 +532,8 @@ function renderConversationsList() {
 
     if (conversations.length === 0) {
         const arriving = window.ChatSync && ChatSync.arriving();
-        drawConversations(listEl, `<p class="conversations-empty">${arriving ? 'Loading chats…' : 'No saved conversations'}</p>`);
+        const t = window.obsT || ((s) => s);
+        drawConversations(listEl, `<p class="conversations-empty">${escapeHtml(arriving ? t('Loading chats…') : t('No saved conversations'))}</p>`);
         return;
     }
 
@@ -547,7 +548,8 @@ function renderConversationsList() {
             const conv = byId.get(h.id);
             if (conv) rows.push(conversationItemHtml(conv, h));
         }
-        html = rows.length ? rows.join('') : '<p class="conversations-empty">No chats match</p>';
+        const t = window.obsT || ((s) => s);
+        html = rows.length ? rows.join('') : `<p class="conversations-empty">${escapeHtml(t('No chats match'))}</p>`;
     } else {
         const pinned = conversations.filter((c) => c.pinned);
         const filed = conversations.filter((c) => !c.pinned && c.folder);
@@ -813,6 +815,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         }
     }
     if (typeof resumeAllPendingReplies === 'function') setTimeout(resumeAllPendingReplies, 50);
+    document.addEventListener('obscurify:lang', () => renderConversationsList());
 });
 
 // New conversation button

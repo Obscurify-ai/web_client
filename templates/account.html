@@ -1058,24 +1058,44 @@
         flex-shrink: 0;
     }
 
+    .language-card select {
+        width: 100%;
+        padding: 10px 12px;
+        font-size: 0.95rem;
+        color: var(--text-color);
+        background-color: var(--bg-color);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+    }
+
+    .language-card select:focus {
+        outline: none;
+        border-color: var(--accent-color);
+    }
+
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="account-container">
     <div class="account-header">
-        <h1>Your Account</h1>
-        <p>Manage your balance and view transactions</p>
+        <h1 data-i18n="Your Account">Your Account</h1>
+        <p data-i18n="Manage your balance and view transactions">Manage your balance and view transactions</p>
+    </div>
+
+    <div class="account-card language-card" id="languageSection">
+        <h3 data-i18n="Language">Language</h3>
+        <select id="account-language-select" data-language-select aria-label="Language" data-i18n-aria-label="Language"></select>
     </div>
 
     {% if logged_in %}
     <!-- Subscription Tier Section -->
     <div class="account-card tier-section" id="tierSection">
-        <h3>Subscription</h3>
+        <h3 data-i18n="Subscription">Subscription</h3>
 
         <div class="current-tier-display">
             <div class="current-tier-info">
-                <div class="tier-label">Current Plan</div>
+                <div class="tier-label" data-i18n="Current Plan">Current Plan</div>
                 <div class="tier-name" id="currentTierName">Pay As You Go</div>
                 {% if grandfathered_model_access %}<p class="tier-label">You permanently unlocked frontier and uncensored models under your previous offer.</p>{% endif %}
                 <div class="tier-label" id="proTrialNote" style="display: none; margin-top: 4px;"></div>
@@ -1095,7 +1115,7 @@
             <p id="renewalDisclosure" class="renewal-summary-disclosure" hidden></p>
             <p id="renewalActionStatus" class="renewal-summary-status" role="status" hidden></p>
         </div>
-        <h4 style="color: #fff; margin: 24px 0 4px 0; font-size: 1rem;">Change Plan</h4>
+        <h4 style="color: #fff; margin: 24px 0 4px 0; font-size: 1rem;" data-i18n="Change Plan">Change Plan</h4>
         <p style="color: #888; font-size: 0.85rem; margin: 0 0 12px 0;">Plans renew monthly from your balance. Pay once by card or crypto, or turn on optional Card Auto-Refill to cover renewals automatically.</p>
         <div class="billing-choice" role="group" aria-label="Billing period"{% if !casual.has_yearly() && !pro.has_yearly() && !dev.has_yearly() && !max.has_yearly() %} style="display: none"{% endif %}>
             <button type="button" class="billing-option active" id="billingMonthly" onclick="setPlanBilling('monthly')">Monthly</button>
@@ -1165,7 +1185,7 @@
 
     <form autocomplete="on">
         <div class="account-card">
-            <h3>Balance</h3>
+            <h3 data-i18n="Balance">Balance</h3>
 
             <div class="balance-display">
                 <div class="balance-label">Current Balance</div>
@@ -1220,7 +1240,7 @@
 
     <!-- Usage Section (separate from Transaction History accounting) -->
     <div class="account-card usage-section" id="usageSection">
-        <h3>Usage</h3>
+        <h3 data-i18n="Usage">Usage</h3>
 
         <div id="subUsageBlock" hidden>
             <div class="usage-sub-header">
@@ -1393,7 +1413,7 @@
             </div>
             <form id="newApiKeyForm" class="new-api-key">
                 <input type="text" id="newApiKeyName" maxlength="60" placeholder="Name, such as Claude Code" aria-label="Name of the new API key" autocomplete="off">
-                <button type="submit" id="newApiKeyBtn" class="btn btn-secondary">New API Key</button>
+                <button type="submit" id="newApiKeyBtn" class="btn btn-secondary" data-i18n="New API Key">New API Key</button>
             </form>
             <label class="scrub-toggle scrub-all"><input type="checkbox" id="scrubAllKeys"> <span>Scrub secrets on all keys: API keys, tokens, private keys and passwords in your prompts are replaced with placeholders before they reach the model. Off by default. <a href="/tutorials/secret_scrubbing">How it works</a></span></label>
             <p class="api-private-note">Requests with these keys are tied to your account. To make API and agent requests unlinkable, like the chat, run the private-sessions proxy and point your tools at it. <a href="/tutorials/private_sessions">Set it up</a></p>
@@ -1401,21 +1421,21 @@
     </div>
 
     <div class="account-card delete-account-section" id="deleteAccountSection">
-        <h3>Delete Account</h3>
+        <h3 data-i18n="Delete Account">Delete Account</h3>
         <p>Deletes your account number, API key, sign-ins and plan for good. Your remaining balance is lost, not refunded. Anonymous payment and usage records are kept for tax and legal reasons. <a href="/delete-account" style="color: var(--accent-color);">What's deleted and what's kept</a></p>
         <div class="action-buttons">
-            <button type="button" id="deleteAccountBtn" class="btn btn-delete-account">Delete Account</button>
+            <button type="button" id="deleteAccountBtn" class="btn btn-delete-account" data-i18n="Delete Account">Delete Account</button>
         </div>
     </div>
     {% else %}
     <!-- Login form for non-logged in users -->
     <div class="account-card" id="loginCard" style="margin-bottom: 24px;">
-        <h3>Sign In</h3>
+        <h3 data-i18n="Sign In">Sign In</h3>
         <!-- A plain form, so signing in works without JavaScript or WebAssembly (Tor Browser at Safer or
              Safest): the server then makes the key from the code (web::account_forms). With both, the
              script below makes the key here and sends only that. -->
         <form id="loginForm" method="post" action="/signin" autocomplete="on">
-            <label for="loginAccountNumber" style="display: block; color: #ddd; font-size: 0.9rem; font-weight: 600; margin-bottom: 6px;">Account code</label>
+            <label for="loginAccountNumber" style="display: block; color: #ddd; font-size: 0.9rem; font-weight: 600; margin-bottom: 6px;" data-i18n="Account code">Account code</label>
             <div class="token-input-group" style="margin-bottom: 16px;">
                 <input type="text"
                        id="loginAccountNumber"
@@ -1428,11 +1448,11 @@
                        required>
             </div>
             <div class="action-buttons">
-                <button type="submit" class="btn btn-primary">Sign In</button>
+                <button type="submit" class="btn btn-primary" data-i18n="Sign In">Sign In</button>
             </div>
         </form>
         <p style="color: #666; font-size: 0.85rem; margin-top: 16px; text-align: center;">
-            Don't have an account? <a href="/signup" style="color: var(--accent-color);">Create one</a>
+            Don't have an account? <a href="/signup" style="color: var(--accent-color);" data-i18n="Create one">Create one</a>
         </p>
 
         <details class="legacy-login" style="margin-top: 16px; border-top: 1px solid var(--border-color); padding-top: 16px;">
@@ -1560,8 +1580,9 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="/static/js/i18n.js?v=2"></script>
 <script src="/static/js/qrcode.min.js?v=1"></script>
-<script src="/static/js/private-sessions.js?v=36"></script>
+<script src="/static/js/private-sessions.js?v=37"></script>
 <script src="/static/js/chat/chat-store.js?v=5"></script>
 <script src="/static/js/code-upgrade.js?v=5"></script>
 <script src="/static/js/chat/chat-sync.js?v=11"></script>

@@ -1,9 +1,9 @@
 // Private sessions (Unlinkable inference) in the web chat, the default once signed in
-// with an account number on this device. The work is done by the open-source
-// package unlinkable-inference (github.com/Obscurify-ai/unlinkable-inference), vendored
-// in /static/vendor/unlinkable-inference/<version>/ by scripts/vendor-unlinkable-inference.sh: chat requests
-// go out with the conversation's session secret and no cookie, and the wallet
-// comes back from the number when the browser forgets it.
+// with an account number on this device. Runs the open-source package
+// unlinkable-inference (github.com/Obscurify-ai/unlinkable-inference), vendored
+// in /static/vendor/unlinkable-inference/<version>/, inside a dedicated Web Worker
+// (private-sessions-worker.js) so RSA blind-voucher restore/blinding never blocks the UI thread.
+// Falls back cleanly to in-page execution only if Workers are unavailable.
 //
 // Kept here: the seed (`obscurify_private_seed`; it cannot sign in), the
 // package's state (`obscurify_private_state`) and whether this browser signed in
@@ -22,26 +22,276 @@
     const LIB_VERSION = '0.4.0';
     const LIB = '/static/vendor/unlinkable-inference/' + LIB_VERSION + '/';
     const PKG = LIB + 'index.js';
+    const WASM_URL = LIB + 'unlinkable_inference_wasm_bg.wasm';
+    const WORKER_URL = '/static/js/private-sessions-worker.js?v=1';
+    const TOP_UPS = 6;
+
+    let worker = null;
+    let workerFailed = false;
+    let workerReqId = 1;
+    const workerPending = new Map();
 
     let lib = null;
     let ready = null;
+    let loadPromise = null;
     let startFailed = '';
+    let walletGen = 0;
 
-    async function load() {
+    function getWorker() {
+        if (workerFailed || typeof Worker !== 'function') return null;
+        if (worker) return worker;
+        try {
+            const w = new Worker(WORKER_URL, { type: 'module' });
+            w.onmessage = (e) => {
+                const msg = e.data;
+                if (!msg) return;
+                if (msg.__obsSave) {
+                    if (msg.gen === walletGen && localStorage.getItem(SEED)) {
+                        try { localStorage.setItem(STATE, msg.__obsSave); } catch (_) {}
+                    }
+                    return;
+                }
+                if (msg.__obsFetch != null) {
+                    const reqId = msg.__obsFetch;
+                    const init = {
+                        method: msg.method || 'GET',
+                        headers: msg.headers || [],
+                        credentials: msg.credentials || 'omit',
+                    };
+                    if (msg.body && init.method !== 'GET' && init.method !== 'HEAD') {
+                        init.body = msg.body;
+                    }
+                    window.fetch(msg.url, init).then(async (res) => {
+                        const nullBody = res.status === 204 || res.status === 205 || res.status === 304;
+                        const buf = nullBody ? null : await res.arrayBuffer();
+                        w.postMessage({
+                            __obsFetchRes: reqId,
+                            status: res.status,
+                            statusText: res.statusText,
+                            headers: [...res.headers.entries()],
+                            body: buf,
+                        }, buf ? [buf] : []);
+                    }).catch((err) => {
+                        w.postMessage({ __obsFetchRes: reqId, error: String((err && err.message) || err) });
+                    });
+                    return;
+                }
+                const entry = workerPending.get(msg.id);
+                if (!entry) return;
+                workerPending.delete(msg.id);
+                if (msg.ok) {
+                    entry.resolve(msg.value);
+                } else {
+                    const err = new Error(msg.error || 'worker error');
+                    if (msg.name) err.name = msg.name;
+                    entry.reject(err);
+                }
+            };
+            w.onerror = () => {
+                workerFailed = true;
+                worker = null;
+                for (const [, entry] of workerPending) entry.reject(new Error('private-sessions worker failed'));
+                workerPending.clear();
+            };
+            worker = w;
+            return w;
+        } catch (_) {
+            workerFailed = true;
+            return null;
+        }
+    }
+
+    function rpc(op, args) {
+        const w = getWorker();
+        if (!w) return Promise.reject(new Error('worker unavailable'));
+        const id = workerReqId++;
+        return new Promise((resolve, reject) => {
+            workerPending.set(id, { resolve, reject });
+            w.postMessage({ id, op, args: args || {} });
+        });
+    }
+
+    async function compileWasmModule() {
+        const res = await fetch(WASM_URL);
+        if (!res.ok) throw new Error('failed to fetch Wasm: ' + res.status);
+        if (typeof WebAssembly.compileStreaming === 'function') {
+            try {
+                return await WebAssembly.compileStreaming(res.clone());
+            } catch (_) {}
+        }
+        return WebAssembly.compile(await res.arrayBuffer());
+    }
+
+    async function passRequired(res) {
+        const label = res.headers.get('x-pass-required');
+        if (label) return label;
+        if (!(res.headers.get('content-type') || '').includes('json')) return null;
+        const error = (await res.clone().json().catch(() => null))?.error;
+        return error?.type === 'pass_required' && typeof error.pass === 'string' ? error.pass : null;
+    }
+
+    async function loadDirect() {
         if (!lib) {
             lib = await import(PKG);
-            await lib.load(LIB + 'unlinkable_inference_wasm_bg.wasm');
+            await lib.load(WASM_URL);
         }
         return lib;
     }
 
+    async function loadBackend() {
+        if (loadPromise) return loadPromise;
+        loadPromise = (async () => {
+            if (getWorker()) {
+                try {
+                    const mod = await compileWasmModule();
+                    await rpc('load', { module: mod });
+                    return createWorkerApi();
+                } catch (e) {
+                    // Abort routes / missing WASM must not bypass failure by retrying an unavailable asset.
+                    if (!workerFailed) throw e;
+                }
+            }
+            return loadDirect();
+        })().catch((e) => {
+            loadPromise = null;
+            throw e;
+        });
+        return loadPromise;
+    }
+
+    function createWorkerApi() {
+        return {
+            _worker: true,
+            keys: (input) => rpc('keys', { input }),
+            newNumber: () => rpc('newNumber'),
+            newCode: () => rpc('newCode'),
+            kind: (input) => rpc('kind', { input }),
+            spending: ({ seed, server = location.origin, name = STATE }) => {
+                const state = localStorage.getItem(name);
+                if (!state) return Promise.resolve({ spent: [], prepaid_millicents: 0 });
+                return rpc('spendingStandalone', { server, seed, state });
+            },
+            async giveBack({ seed, redeem, server = location.origin, name = STATE }) {
+                const state = localStorage.getItem(name);
+                if (!state) return [];
+                const codes = await rpc('giveBackStandaloneRedeemable', { server, seed, state });
+                if (!codes || !codes.length) return [];
+                const taken = await redeem(codes);
+                if (!taken.length) return [];
+                const nextState = await rpc('giveBackStandaloneForget', { server, seed, state, taken });
+                if (nextState) localStorage.setItem(name, nextState);
+                return taken;
+            },
+            async connect({ seed, apiKey, server = location.origin, name = STATE, replyHeader, keepCents, tickMs = 30000 }) {
+                const key = typeof apiKey === 'function' ? await apiKey() : apiKey;
+                const gen = ++walletGen;
+                await rpc('connect', {
+                    gen,
+                    server,
+                    seed,
+                    state: localStorage.getItem(name),
+                    apiKey: key ?? null,
+                    keepCents,
+                    tickMs,
+                });
+                const refilling = () => rpc('refilling');
+                return {
+                    async fetch(url, init = {}, { chat = 'default', reply, onWait } = {}) {
+                        const held = reply ? await rpc('reply', { id: reply }) : null;
+                        const hold = async () => {
+                            let at = await refilling();
+                            if (at === null) return false;
+                            let told = null;
+                            try {
+                                while (at !== null) {
+                                    if (init.signal?.aborted) throw new DOMException('The request was cancelled while it waited', 'AbortError');
+                                    if (onWait && at !== told) onWait((told = at));
+                                    await new Promise((r) => setTimeout(r, 2000));
+                                    await rpc('tick').catch(() => {});
+                                    at = await refilling();
+                                }
+                            } finally {
+                                if (onWait && told !== null) onWait(null);
+                            }
+                            return true;
+                        };
+                        const open = async () => {
+                            for (;;) {
+                                try {
+                                    return await rpc('session', { chat });
+                                } catch (e) {
+                                    if (!(await hold())) throw e;
+                                }
+                            }
+                        };
+                        let secret = held || (await open());
+                        let passes = 0;
+                        let rest = false;
+                        const none = new Set();
+                        for (let attempt = 0; ; attempt++) {
+                            const headers = new Headers(init.headers || {});
+                            headers.set('Authorization', 'Bearer ' + secret);
+                            if (rest) headers.set('X-Session-Rest', '1');
+                            const res = await fetch(url, { ...init, headers, credentials: 'omit' });
+                            if (attempt < TOP_UPS && !held && !rest && res.status === 402) {
+                                const add = () => rpc('ranOut', { secret, attempt }).then(() => true, () => false);
+                                let added = await add();
+                                while (!added && (await hold())) added = await add();
+                                rest = !added;
+                                continue;
+                            }
+                            const label = res.status === 403 && !held && passes < 8 && (await passRequired(res));
+                            const shown = async () => {
+                                for (;;) {
+                                    try {
+                                        return await rpc('needsPass', { secret, label });
+                                    } catch (e) {
+                                        if (!(await hold())) return false;
+                                    }
+                                }
+                            };
+                            if (label && (await shown())) {
+                                passes++;
+                                attempt--;
+                                continue;
+                            }
+                            if (label && !none.has(label)) {
+                                none.add(label);
+                                attempt--;
+                                continue;
+                            }
+                            if (attempt < 4 && !held && res.status === 401) {
+                                await rpc('expired', { secret });
+                                secret = await open();
+                                continue;
+                            }
+                            const id = replyHeader && res.headers.get(replyHeader);
+                            if (id) await rpc('noteReply', { id, secret });
+                            return res;
+                        }
+                    },
+                    moneyAdded: () => rpc('moneyAdded'),
+                    refilling,
+                    accountNote: () => null,
+                    accountNoteAsync: () => rpc('accountNote'),
+                    summary: () => rpc('summary'),
+                    noteCost: (usd, { chat = 'default' } = {}) => rpc('noteCost', { chat, usd }),
+                    async giveBack(redeem) {
+                        const codes = await rpc('redeemable');
+                        if (!codes || !codes.length) return [];
+                        const taken = await redeem(codes);
+                        if (taken.length) await rpc('forgetVouchers', { taken });
+                        return taken;
+                    },
+                    spending: () => rpc('spending'),
+                    stop: () => rpc('stop').catch(() => {}),
+                };
+            },
+        };
+    }
+
     // A chat that can't go privately is not sent at all: never through the account instead.
     const refuse = (status, text) => new Response(JSON.stringify({ error: text }), { status, headers: { 'Content-Type': 'application/json' } });
-
-    // Nothing here asks the account because a chat needs something: a request with the
-    // account's cookie or key a second before or after a private session's ties the two
-    // together by timing. The package asks the account at random times; a chat the wallet can't
-    // pay waits for it (onWait, below), and what it says when refused comes from this device.
 
     // "Your private wallet is refilling": shown above the composer while a message waits.
     function waiting(at) {
@@ -71,10 +321,6 @@
         return (await res.json()).token;
     }
 
-    // The account's balance and whether its API keys are in use (GET /get_user_balance). An
-    // account that uses its API keys keeps nothing ahead in this wallet (it takes $1 when a chat
-    // needs it), and what the wallet holds goes back to the balance when that is under $1, so
-    // the keys can spend it (contact obscurify:1284). Others keep $2 ahead, privately.
     async function account() {
         try {
             const res = await fetch('/get_user_balance', { credentials: 'same-origin' });
@@ -84,7 +330,6 @@
     const GIVE_BACK_UNDER = 1;
     const REDEEM_BATCH = 20;
 
-    // Send voucher codes to /vouchers/redeem with the account's key; the codes it took.
     async function redeem(codes) {
         const key = await apiKey();
         const taken = [];
@@ -106,7 +351,7 @@
         if (!ready) {
             ready = (async () => {
                 if (!on()) return null;
-                const [u, acct] = await Promise.all([load(), account()]);
+                const [u, acct] = await Promise.all([loadBackend(), account()]);
                 const apiUser = !!(acct && acct.api_user);
                 const conn = await u.connect({ seed: localStorage.getItem(SEED), apiKey, name: STATE, replyHeader: 'x-obscurify-reply', keepCents: apiUser ? 0 : undefined });
                 if (apiUser && Number(acct.balance) < GIVE_BACK_UNDER) {
@@ -124,11 +369,7 @@
     }
 
     window.PrivateSessions = {
-        // Chat requests it takes over (when on): the /web/* chat endpoints, and an encrypted
-        // chat's attestation and receipts (/web/tee/*), so those go on its session too.
         handles: (url) => on() && /\/web\/(chat|tools|replies|responses|tee)\b/.test(String(url)),
-        // `opts.chat`: the conversation whose session it goes on (default: the open one). An
-        // encrypted reply's attestation, request and receipt name the same one.
         async fetch(url, init, opts) {
             const u = await start();
             if (!u) {
@@ -136,7 +377,6 @@
                     ? refuse(401, 'Your sign-in has ended. Sign in again.')
                     : refuse(503, 'A private session could not be started, so nothing was sent. Check your connection and try again.');
             }
-            // The CSRF token belongs to the cookie session: it must not go with a private request.
             const headers = new Headers((init && init.headers) || {});
             headers.delete('X-CSRF-Token');
             const m = String(url).match(/\/web\/replies\/([^/?]+)/);
@@ -146,16 +386,10 @@
             try {
                 res = await u.fetch(url, Object.assign({}, init, { headers }), { chat, reply: m ? decodeURIComponent(m[1]) : undefined, onWait });
             } catch (e) {
-                // No session could be opened: no money, and no free-model pass left.
                 if (m || !/no paid vouchers|withdraw/i.test(String(e && (e.message || e)))) throw e;
             }
             if (res && (res.status !== 402 || m)) return res;
-            // Refused for want of money with nothing to wait for: the account had nothing to give
-            // when last asked, so what is left is what this device holds. What the account said
-            // then (a plan's weekly or 5-hour usage used up, and when it starts over) says why.
-            const note = u.accountNote();
-            // Or that what is left on the account stays there for its API key (an account under $10
-            // keeps its last $1).
+            const note = u.accountNoteAsync ? await u.accountNoteAsync() : u.accountNote();
             const noteText = note && /usage is used up|stays there for your API key/.test(note) ? note : null;
             if (!res) return refuse(402, noteText || 'Your balance and this month\'s free usage are used up, so nothing was sent. Add funds to keep chatting.');
             const held = await u.spending().then((s) => s.prepaid_millicents / 100000, () => 0);
@@ -166,95 +400,72 @@
         },
         start,
         preload() {
-            return this.wasmWorks() ? load().catch(() => null) : Promise.resolve(null);
+            return this.wasmWorks() ? loadBackend().catch(() => null) : Promise.resolve(null);
         },
         on,
-        // Signed in on this device without the account number (before private
-        // sessions, or another way): the wallet needs it once (private-setup.js).
         needsNumber: () => !localStorage.getItem(SEED),
         setOn(v) { if (v) localStorage.removeItem(OFF); else localStorage.setItem(OFF, '1'); },
         async summary() { const u = await start(); return u ? u.summary() : null; },
-        // Money was added, or the plan changed, in this page (a moment of the account's own):
-        // the wallet asks the account now.
         async moneyAdded() {
             if (!on() || !ready) return;
             const u = await ready;
             if (u) await u.moneyAdded().catch(() => {});
         },
-        // A reply in conversation `opts.chat` (default: the open chat) said it cost `usd`: the balance takes it off at once.
         async noteCost(usd, opts) {
             if (!(usd > 0) || !on() || !ready) return;
             const u = await ready;
             const chat = (opts && opts.chat) || (typeof currentConversationId !== 'undefined' && currentConversationId) || 'default';
             if (u) await u.noteCost(usd, { chat });
         },
-        // What the wallet on this device holds and has spent, from what it keeps (no request
-        // names a session): { spent: [{ at, millicents }], prepaid_millicents }, or null when
-        // this device has no wallet. Read-only; starts nothing.
-        // The account page: when the account's API keys are in use and its balance is under $1,
-        // what this browser's wallet holds goes back to it (nothing shown; the page then shows
-        // the new balance). Without a running chat: from what the browser keeps.
         async giveBackIfNeeded() {
             const seed = localStorage.getItem(SEED);
             if (!on() || !seed || !localStorage.getItem(STATE)) return false;
-            if (ready) return false; // the chat on this page does it when it starts
+            if (ready) return false;
             const acct = await account();
             if (!acct || !acct.api_user || !(Number(acct.balance) < GIVE_BACK_UNDER)) return false;
-            const taken = await (await load()).giveBack({ seed, name: STATE, redeem }).catch(() => []);
+            const taken = await (await loadBackend()).giveBack({ seed, name: STATE, redeem }).catch(() => []);
             return taken.length > 0;
         },
         async spending() {
             const seed = localStorage.getItem(SEED);
             if (!seed || !localStorage.getItem(STATE)) return null;
-            return (await load()).spending({ seed, name: STATE });
+            return (await loadBackend()).spending({ seed, name: STATE });
         },
-
-        // Sign-in and sign-up: the code or number never leaves this device.
-        // Returns the account key to send, and keeps the seed for the wallet.
         async keys(codeOrNumber) {
-            const u = await load();
+            const u = await loadBackend();
             const k = await u.keys(codeOrNumber);
             localStorage.setItem(SEED, k.seed);
             localStorage.setItem(KIND, (await u.kind(codeOrNumber)) || 'number');
-            // A sign-in replaces whatever key chat sync moved to after a switch here (chat-sync.js), which
-            // may belong to another account if that session ended without signing out.
             localStorage.removeItem('obscurify_sync_seed');
             return k.loginKey;
         },
-        // The account key and seed for a code or number, kept nowhere (a new code on the account page).
-        keysOf: async (codeOrNumber) => (await load()).keys(codeOrNumber),
-        newNumber: async () => (await load()).newNumber(),
-        // A new account code, made here: the server never learns it.
-        newCode: async () => (await load()).newCode(),
-        // Whether this page can run WebAssembly, which makes the account code and its key. Tor Browser
-        // blocks it at Safer and Safest (through NoScript since 15.0, so the object can exist and
-        // still refuse to compile); the sign-up and sign-in pages then post their plain forms.
+        keysOf: async (codeOrNumber) => (await loadBackend()).keys(codeOrNumber),
+        newNumber: async () => (await loadBackend()).newNumber(),
+        newCode: async () => (await loadBackend()).newCode(),
         wasmWorks() {
             try {
                 return typeof WebAssembly === 'object'
                     && new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])) instanceof WebAssembly.Module;
             } catch (_) { return false; }
         },
-        // "code", "number" or "" (neither: a typo, or not finished).
-        kind: async (input) => (await load()).kind(input),
-        // How this browser signed in: "code", "number", or null (before codes existed: a number).
+        kind: async (input) => (await loadBackend()).kind(input),
         accountKind: () => localStorage.getItem(KIND),
         setAccountKind: (k) => localStorage.setItem(KIND, k),
-        // Signing out: the wallet comes back from the number next time.
-        // The seed for another number, stored nowhere (chat sync moves to it when the number changes).
-        seedOf: async (number) => (await (await load()).keys(number)).seed,
-        // Switch only after signup succeeds. A refused signup must leave the
-        // existing account's wallet alone, and a new one must start empty.
+        seedOf: async (number) => (await (await loadBackend()).keys(number)).seed,
         startNewWallet(seed) {
             this.forget();
             localStorage.setItem(SEED, seed);
             localStorage.setItem(KIND, 'code');
         },
         forget() {
+            walletGen++;
+            if (worker) {
+                try { worker.postMessage({ id: workerReqId++, op: 'stop', args: {} }); } catch (_) {}
+            }
+            ready = null;
             localStorage.removeItem(SEED);
-            localStorage.removeItem('obscurify_sync_seed'); // chat-sync.js
+            localStorage.removeItem('obscurify_sync_seed');
             localStorage.removeItem(KIND);
-
             localStorage.removeItem(STATE);
         },
     };

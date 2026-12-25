@@ -685,7 +685,7 @@ function buildProviderEntries(models, favoriteIds, context) {
         }
         entries.push({
             value: definition.value,
-            label: definition.label,
+            label: window.obsT ? window.obsT(definition.label) : definition.label,
             count,
             kind: 'category',
             locked: count > 0 && !matching.some(available)
@@ -1174,7 +1174,7 @@ function renderModelPicker() {
         const newChats = firstUsableFavoriteId();
         const heading = document.createElement('p');
         heading.className = 'model-picker-group-title';
-        heading.textContent = 'Favorites';
+        heading.textContent = window.obsT ? window.obsT('Favorites') : 'Favorites';
         frag.appendChild(heading);
         matches.forEach((model) => {
             frag.appendChild(buildPickerRow(model, favoriteIds, matches.length > 1, model.id === newChats));
@@ -1188,12 +1188,14 @@ function renderModelPicker() {
     const locked = matches.filter(isModelLocked);
     const groups = [];
     if (usable.length > 0) {
-        const title = query ? 'Results'
-            : provider ? `${provider} models` : 'All models';
+        const t = window.obsT || ((s) => s);
+        const title = query ? t('Results')
+            : provider ? `${t(provider)} models` : t('All models');
         groups.push([title, usable]);
     }
     if (locked.length > 0) {
-        groups.push([lockedGroupTitle(locked), locked]);
+        const t = window.obsT || ((s) => s);
+        groups.push([t(lockedGroupTitle(locked)), locked]);
     }
 
     groups.forEach(([title, groupModels]) => {
@@ -1961,4 +1963,10 @@ if (typeof module !== 'undefined' && module.exports) {
         FAVORITE_MODELS_STORAGE_KEY,
         FAVORITE_MODELS_COOKIE_NAME
     };
+}
+
+if (typeof document !== 'undefined') {
+    document.addEventListener('obscurify:lang', () => {
+        if (typeof refreshModelPicker === 'function') refreshModelPicker();
+    });
 }

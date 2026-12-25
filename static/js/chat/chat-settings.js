@@ -110,8 +110,9 @@ function fillSettingsDialog() {
     settingsField('settings-max-tokens').value = chatSettings.max_tokens ?? '';
     settingsField('settings-reasoning').value = chatSettings.reasoning || '';
     const select = settingsField('settings-preset');
-    select.replaceChildren(new Option('None', ''));
+    select.replaceChildren(new Option(window.obsT ? window.obsT('None') : 'None', ''));
     store.presets.forEach((p) => select.appendChild(new Option(p.name, p.id)));
+    if (window.ObscurifyI18n) window.ObscurifyI18n.apply(settingsField('chat-settings-dialog'));
     select.value = store.presets.some((p) => p.id === chatSettings.preset) ? chatSettings.preset : '';
     const preset = store.presets.find((p) => p.id === select.value);
     settingsField('settings-preset-delete').hidden = !preset;
