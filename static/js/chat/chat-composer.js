@@ -22,10 +22,15 @@ function toggleComposerMenu(menu) {
     menu.querySelector('.composer-plus').setAttribute('aria-expanded', String(opening));
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-    composerMenus().forEach((menu) => {
+function initComposerMenus() {
+    if (window.__composerMenuReady) return;
+    const menus = composerMenus();
+    if (!menus.length) return;
+    window.__composerMenuReady = true;
+    menus.forEach((menu) => {
         menu.querySelector('.composer-plus').addEventListener('click', (e) => {
             e.preventDefault();
+            e.stopPropagation();
             toggleComposerMenu(menu);
         });
         // Attach: the label opens the file picker by itself; the menu gets out of the way.
@@ -41,4 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') closeComposerMenus();
     });
-});
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initComposerMenus, { once: true });
+else initComposerMenus();

@@ -19,20 +19,19 @@ const {
     FREE_CATEGORY,
     privacyLabels,
     modelDisplayName,
-    formatHostSuffix,
     modelProviders,
     formatProvidersLabel,
     resolveFailoverSelection
 } = require('../chat/chat-models');
 
 const models = [
-    { id: 'anthropic/claude-opus-4.8:thinking', name: 'Claude Opus 4.8 (Thinking) (Anthropic)', providers: ['Anthropic'], pricing: { prompt: 0.000015, completion: 0.000075 } },
-    { id: 'google/gemini-3.1', name: 'Gemini 3.1 (Google)', providers: ['Google'], pricing: { prompt: 0.000001, completion: 0.000002 } },
-    { id: 'openai/gpt-5-nano', name: 'GPT-5 Nano (OpenAI)', providers: ['OpenAI'], pricing: { prompt: 0, completion: 0 } },
-    { id: 'cohere/north-mini-code:free', name: 'North Mini Code (free) (Cohere)', providers: ['Cohere'], pricing: { prompt: 0, completion: 0 } },
-    { id: 'thedrummer/rocinante-12b-v1.1', name: 'Rocinante 12B (TheDrummer)', providers: ['TheDrummer'], pricing: { prompt: 0.0000002, completion: 0.0000004 }, categories: ['Writing', 'Roleplay'] },
+    { id: 'anthropic/claude-opus-4.8:thinking', name: 'Claude Opus 4.8 (Thinking)', providers: ['Anthropic'], pricing: { prompt: 0.000015, completion: 0.000075 } },
+    { id: 'google/gemini-3.1', name: 'Gemini 3.1', providers: ['Google'], pricing: { prompt: 0.000001, completion: 0.000002 } },
+    { id: 'openai/gpt-5-nano', name: 'GPT-5 Nano', providers: ['OpenAI'], pricing: { prompt: 0, completion: 0 } },
+    { id: 'cohere/north-mini-code:free', name: 'North Mini Code (free)', providers: ['Cohere'], pricing: { prompt: 0, completion: 0 } },
+    { id: 'thedrummer/rocinante-12b-v1.1', name: 'Rocinante 12B', providers: ['TheDrummer'], pricing: { prompt: 0.0000002, completion: 0.0000004 }, categories: ['Writing', 'Roleplay'] },
     { id: 'z-ai/glm-5.3-uncensored', name: 'GLM 5.3 Uncensored', providers: ['Heabsy', 'Kitani'], pricing: { prompt: 0.0000003, completion: 0.0000006 } },
-    { id: 'tencent/hy-mt2-7b', name: 'Hy-MT2 7B (Tencent)', providers: ['Tencent'], pricing: { prompt: 0.0000003, completion: 0.000001 }, categories: ['Zero retention', 'Translation'] }
+    { id: 'tencent/hy-mt2-7b', name: 'Hy-MT2 7B', providers: ['Tencent'], pricing: { prompt: 0.0000003, completion: 0.000001 }, categories: ['Zero retention', 'Translation'] }
 ];
 
 const FRONTIER = ['*opus-4.8*'];
@@ -129,7 +128,7 @@ describe('Category List', () => {
         assertEqual(plan.nextFilter, 'Cohere');
     });
 
-    it('formats and strips host suffixes without duplicating parentheticals', () => {
+    it('strips any legacy host suffixes, prefixes, and by-clauses cleanly', () => {
         assertEqual(
             modelDisplayName({ name: 'GLM 5.3 Flash Uncensored Roleplay (RouterHub)', providers: ['RouterHub'] }),
             'GLM 5.3 Flash Uncensored Roleplay'
@@ -147,12 +146,12 @@ describe('Category List', () => {
             'Ling 3.1 Flash'
         );
         assertEqual(
-            formatHostSuffix('Qwen4 35B A3B Heretic (Creekside)', 'Creekside Compute'),
-            'Qwen4 35B A3B Heretic (Creekside Compute)'
+            modelDisplayName({ name: 'Qwen4 35B A3B Heretic (Creekside)', providers: ['Creekside Compute'] }),
+            'Qwen4 35B A3B Heretic'
         );
         assertEqual(
-            formatHostSuffix('Qwen 3.8 27B Uncensored Fast by Heabsy', 'Heabsy'),
-            'Qwen 3.8 27B Uncensored Fast (Heabsy)'
+            modelDisplayName({ name: 'Qwen 3.8 27B Uncensored Fast by Heabsy', providers: ['Heabsy'] }),
+            'Qwen 3.8 27B Uncensored Fast'
         );
     });
 

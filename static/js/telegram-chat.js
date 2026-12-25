@@ -107,9 +107,14 @@ async function postJson(path, body) {
     }));
 }
 
+function modelLabel(entry) {
+    if (!entry) return '';
+    return ModelCatalogSearch.stripProvider(entry.name || '', ModelCatalogSearch.modelProviders(entry)) || entry.id;
+}
+
 function selectModel(next) {
     activeChat.model = next;
-    modelButton.textContent = next.name || next.id;
+    modelButton.textContent = modelLabel(next);
 }
 
 function updateCommandMenu() {
@@ -138,7 +143,7 @@ function updateControls() {
     send.disabled = busy;
     send.hidden = busy;
     stop.hidden = !busy;
-    modelButton.textContent = activeChat.model.name || activeChat.model.id;
+    modelButton.textContent = modelLabel(activeChat.model);
     statusText.textContent = activeChat.status;
     updateChatsButton();
     updateCommandMenu();
@@ -385,19 +390,43 @@ function renderModels() {
     for (const entry of matches) {
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = entry.name || entry.id;
         button.disabled = Boolean(entry.restriction);
         button.dataset.modelId = entry.id;
         if (entry.id === activeChat.model.id) button.setAttribute('aria-current', 'true');
+        const title = document.createElement('span');
+        title.className = 'model-name';
+        title.textContent = modelLabel(entry);
+        button.append(title);
+        const providers = ModelCatalogSearch.modelProviders(entry);
+        const providerLabel = ModelCatalogSearch.formatProvidersLabel(providers);
+        const categories = Array.isArray(entry.categories) ? entry.categories : [];
+        const badges = [];
+        if (categories.includes('Zero retention')) badges.push('ZDR');
+        if (categories.includes('TEE')) badges.push('TEE');
+        if (providerLabel || badges.length > 0) {
+            const meta = document.createElement('span');
+            meta.className = 'model-provider';
+            if (providerLabel) {
+                meta.textContent = providerLabel;
+                meta.title = providers.join(', ');
+            }
+            for (const text of badges) {
+                const badge = document.createElement('span');
+                badge.className = 'model-badge';
+                badge.textContent = text;
+                meta.append(badge);
+            }
+            button.append(meta);
+        }
         const price = entry.pricing;
-        const details = document.createElement('small');
-        details.textContent = [
-            entry.id,
-            entry.restriction || (price
-                ? `${usd.format(price.prompt * 1e6)} in / ${usd.format(price.completion * 1e6)} out per 1M tokens`
-                : ''),
-        ].filter(Boolean).join(' · ');
-        button.append(details);
+        const detailText = entry.restriction || (price
+            ? `${usd.format(price.prompt * 1e6)} in / ${usd.format(price.completion * 1e6)} out per 1M tokens`
+            : '');
+        if (detailText) {
+            const details = document.createElement('small');
+            details.textContent = detailText;
+            button.append(details);
+        }
         button.addEventListener('click', () => {
             selectModel(entry);
             picker.close();

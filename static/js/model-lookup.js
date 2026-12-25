@@ -20,7 +20,18 @@
             const link = document.createElement('a');
             // Match model_slug() in src/web/seo/catalog.rs, including :thinking variants.
             link.href = '/models/' + model.id.toLowerCase().replace(/[^a-z0-9._/-]/g, '-');
-            link.textContent = model.name || model.id;
+            const providers = ModelCatalogSearch.modelProviders(model);
+            const name = document.createElement('span');
+            name.className = 'model-suggestion-name';
+            name.textContent = ModelCatalogSearch.stripProvider(model.name || '', providers) || model.id;
+            link.append(name);
+            const hostLabel = ModelCatalogSearch.formatProvidersLabel(providers);
+            if (hostLabel) {
+                const provider = document.createElement('span');
+                provider.className = 'model-suggestion-provider';
+                provider.textContent = hostLabel;
+                link.append(provider);
+            }
             results.append(link);
             if (results.childElementCount === 5) break;
         }

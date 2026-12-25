@@ -8,7 +8,7 @@
 {% block robots %}{% if model.indexed %}index, follow{% else %}noindex, follow{% endif %}{% endblock %}
 {% block canonical %}<link rel="canonical" href="{{ canonical }}">{% endblock %}
 
-{% block extra_css %}<link rel="stylesheet" href="/static/styles/guides.css?v=6"><link rel="stylesheet" href="/static/styles/models.css?v=7">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="/static/styles/guides.css?v=6"><link rel="stylesheet" href="/static/styles/models.css?v=8">{% endblock %}
 
 {% block structured_data %}{{ structured_data|safe }}{% endblock %}
 
@@ -168,6 +168,6 @@ print(reply.choices[0].message.content)</code></pre>
 {% endblock %}
 
 {% block extra_js %}
-<script defer src="/static/js/chat/model-catalog-search.js?v=1"></script>
-<script defer src="/static/js/model-lookup.js?v=1"></script>
+<script defer src="/static/js/chat/model-catalog-search.js?v=2"></script>
+<script defer src="/static/js/model-lookup.js?v=2"></script>
 {% endblock %}

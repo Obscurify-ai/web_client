@@ -93,9 +93,10 @@
     <link rel="preload" href="/static/styles/fonts/orbitron.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/static/styles/fonts/share-tech-mono.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/static/styles/common.css?v=16">
-    <link rel="stylesheet" href="/static/styles/chat.css?v=77">
+    <link rel="stylesheet" href="/static/styles/chat.css?v=78">
     <link rel="stylesheet" href="/static/styles/add-credits.css?v=1">
-    <link rel="stylesheet" href="/static/vendor/katex/0.19.1/katex.min.css?v=1">
+    <link rel="stylesheet" href="/static/vendor/katex/0.19.1/katex.min.css?v=1" media="print" onload="this.media='all'">
+    <noscript><link rel="stylesheet" href="/static/vendor/katex/0.19.1/katex.min.css?v=1"></noscript>
     <script defer src="/static/js/chat/chat-pad.js?v=17" onerror="document.documentElement.classList.remove('pad-loading')"></script>
 
     <!-- No meta refresh to /nojs here: a crawler that doesn't run JavaScript (Bing, often) reads it as
@@ -712,11 +713,47 @@
         const defaultPaidModel = '{{ default_paid_model }}';
         const defaultProModel = '{{ default_pro_model }}';
         const currentUsername = '{{ username }}';
+        // Start public catalog fetches immediately in parallel with deferred JS downloads.
+        window.__obscurifyCatalogBoot = Promise.all([
+            fetch('/v1/models').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+            fetch('/frontier_models').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+            fetch('/uncensored_models').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        ]);
+        // Hydrate the model button label immediately from cached catalog when available.
+        (function () {
+            try {
+                const label = document.getElementById('model-picker-label');
+                const topName = document.getElementById('topbar-model-name');
+                if (!label || label.textContent.trim() !== 'Loading models...') return;
+                const raw = localStorage.getItem('obscurify_models_cache_v1');
+                if (!raw) return;
+                const cached = JSON.parse(raw);
+                const list = cached && cached.v === 1 && Array.isArray(cached.data) ? cached.data : [];
+                if (!list.length) return;
+                const savedConvId = localStorage.getItem('obscurify_current_conversation');
+                const favRaw = localStorage.getItem('obscurify_favorite_models');
+                let firstFav = '';
+                if (favRaw) {
+                    const favs = JSON.parse(favRaw);
+                    if (Array.isArray(favs) && favs.length) firstFav = favs[0];
+                }
+                const want = (!savedConvId && firstFav)
+                    || (canAccessUncensored ? defaultProModel : '')
+                    || (canAccessFrontier ? defaultPaidModel : '')
+                    || defaultFreeModel;
+                const entry = list.find((m) => m && m.id === want) || list[0];
+                if (!entry || (!entry._displayName && !entry.name)) return;
+                let text = String(entry._displayName || entry.name);
+                const idx = text.indexOf(': ');
+                if (idx !== -1) text = text.slice(idx + 2).trim();
+                label.textContent = text;
+                if (topName) topName.textContent = text;
+            } catch (_) {}
+        })();
     </script>
-    <script src="/static/js/first-visit.js?v=7"></script>
+    <script defer src="/static/js/first-visit.js?v=7"></script>
     <script src="/static/js/webmcp.js?v=1" defer></script>
     <script defer src="/static/js/showdown.min.js?v=1"></script>
-    <script defer src="/static/vendor/katex/0.19.1/katex.min.js?v=1"></script>
     <script defer src="/static/js/config.js?v=9"></script>
     <!-- chat.js was split into focused modules — load order matters because
          later files reference top-level bindings declared in earlier files. -->
@@ -727,8 +764,8 @@
     <script defer src="/static/js/private-setup.js?v=8"></script>
     <script defer src="/static/js/code-upgrade.js?v=5"></script>
     <script defer src="/static/js/chat/chat-config.js?v=14"></script>
-    <script defer src="/static/js/chat/model-catalog-search.js?v=1"></script>
-    <script defer src="/static/js/chat/chat-models.js?v=46"></script>
+    <script defer src="/static/js/chat/model-catalog-search.js?v=2"></script>
+    <script defer src="/static/js/chat/chat-models.js?v=48"></script>
     <script defer src="/static/js/chat/chat-images.js?v=10"></script>
     <script defer src="/static/js/chat/chat-files.js?v=2"></script>
     <script defer src="/static/js/chat/chat-settings.js?v=6"></script>
@@ -736,23 +773,24 @@
     <script defer src="/static/js/chat/chat-reply.js?v=7"></script>
     <script defer src="/static/js/chat/chat-stream.js?v=40"></script>
     <script defer src="/static/js/chat/chat-code.js?v=60"></script>
-    <script defer src="/static/js/chat/chat-composer.js?v=1"></script>
+    <script defer src="/static/js/chat/chat-composer.js?v=2"></script>
     <script defer src="/static/js/chat/chat-compact.js?v=4"></script>
     <script defer src="/static/js/chat/chat-store.js?v=5"></script>
     <script defer src="/static/js/chat/chat-search.js?v=6"></script>
     <script defer src="/static/js/chat/chat-conversations.js?v=36"></script>
     <script defer src="/static/js/chat/chat-sync.js?v=11"></script>
     <script defer src="/static/js/chat/chat-follow.js?v=1"></script>
-    <script defer src="/static/js/chat/chat-local.js?v=15"></script>
+    <script defer src="/static/js/chat/chat-local.js?v=16"></script>
     <script defer src="/static/js/chat/chat-privacy.js?v=8"></script>
     <script defer src="/static/js/chat/chat-tee.js?v=13"></script>
-    <script defer src="/static/js/chat/chat-plans.js?v=16"></script>
+    <script defer src="/static/js/chat/chat-plans.js?v=17"></script>
     {% if logged_in %}
     <script defer src="/static/js/qrcode.min.js?v=1"></script>
     <script defer src="/static/js/blind-voucher.js?v=1"></script>
     <script defer src="/static/js/account-vouchers.js?v=23"></script>
     {% endif %}
     <script defer src="/static/js/chat/chat-topup.js?v=4"></script>
+    <script defer src="/static/vendor/katex/0.19.1/katex.min.js?v=1"></script>
     {% if usage_meter %}<script defer src="/static/js/chat/chat-meter.js?v=3"></script>{% endif %}
     <script>
         // Sidebar functionality
@@ -792,10 +830,117 @@
             new MutationObserver(function() {
                 const now = label.textContent.trim();
                 if (now === shown) return;
+                const prev = shown;
                 shown = now;
                 name.textContent = now || 'Model';
-                if (sidebar.classList.contains('picking-model')) closeSidebar();
+                if (sidebar.classList.contains('picking-model') && !window.__hydratingCatalog && prev !== 'Loading models...') closeSidebar();
             }).observe(label, { childList: true, characterData: true, subtree: true });
+        })();
+        // Bootstrap click handlers so first clicks immediately open menus before defer scripts finish.
+        (function() {
+            const desktopMq = window.matchMedia('(min-width: 769px)');
+            const picker = document.getElementById('model-picker');
+            const pickerToggle = document.getElementById('model-picker-toggle');
+            const pickerPanel = document.getElementById('model-picker-panel');
+            const placeBootstrapPicker = () => {
+                if (!pickerPanel || !pickerToggle) return;
+                const sidebarShown = sidebar && sidebar.getBoundingClientRect().right > 0;
+                if (!desktopMq.matches || !sidebarShown) {
+                    pickerPanel.classList.remove('model-picker-panel--popover');
+                    pickerPanel.style.cssText = '';
+                    return;
+                }
+                const box = sidebar.getBoundingClientRect();
+                const anchor = pickerToggle.getBoundingClientRect();
+                const margin = 16;
+                const left = anchor.left;
+                const top = anchor.bottom + 4;
+                pickerPanel.classList.add('model-picker-panel--popover');
+                pickerPanel.style.left = `${left - box.left}px`;
+                pickerPanel.style.top = `${top - box.top}px`;
+                pickerPanel.style.width = `${Math.max(anchor.width, Math.min(620, window.innerWidth - left - margin))}px`;
+                pickerPanel.style.maxHeight = `${Math.max(240, window.innerHeight - top - margin)}px`;
+            };
+            const closeBootstrapPicker = () => {
+                if (pickerPanel) pickerPanel.hidden = true;
+                if (pickerToggle) pickerToggle.setAttribute('aria-expanded', 'false');
+            };
+            const closeBootstrapComposer = (except) => {
+                document.querySelectorAll('[data-composer-menu]').forEach((menu) => {
+                    if (menu === except) return;
+                    const panel = menu.querySelector('.composer-menu-panel');
+                    const btn = menu.querySelector('.composer-plus');
+                    if (panel) panel.hidden = true;
+                    if (btn) btn.setAttribute('aria-expanded', 'false');
+                });
+            };
+            if (pickerToggle && pickerPanel) {
+                pickerToggle.addEventListener('click', (e) => {
+                    if (window.__modelPickerReady) return;
+                    e.stopPropagation();
+                    const opening = pickerPanel.hidden;
+                    if (opening) placeBootstrapPicker();
+                    pickerPanel.hidden = !opening;
+                    pickerToggle.setAttribute('aria-expanded', String(opening));
+                });
+            }
+            const plansModal = document.getElementById('plans-modal');
+            const plansClose = document.getElementById('plans-modal-close');
+            const localModal = document.getElementById('local-mode-modal');
+            const localClose = document.getElementById('local-modal-close');
+            if (plansClose && plansModal) {
+                plansClose.addEventListener('click', () => { if (!window.__plansModalReady) plansModal.classList.remove('open'); });
+                const overlay = plansModal.querySelector('.modal-overlay');
+                if (overlay) overlay.addEventListener('click', () => { if (!window.__plansModalReady) plansModal.classList.remove('open'); });
+            }
+            if (localClose && localModal) {
+                localClose.addEventListener('click', () => { if (!window.__localModalReady) localModal.classList.remove('open'); });
+                const overlay = localModal.querySelector('.modal-overlay');
+                if (overlay) overlay.addEventListener('click', () => { if (!window.__localModalReady) localModal.classList.remove('open'); });
+            }
+            document.addEventListener('click', (e) => {
+                const target = e.target;
+                const plus = target && target.closest ? target.closest('.composer-plus') : null;
+                if (plus) {
+                    if (!window.__composerMenuReady) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const menu = plus.closest('[data-composer-menu]');
+                        const panel = menu && menu.querySelector('.composer-menu-panel');
+                        if (panel) {
+                            const opening = panel.hidden;
+                            closeBootstrapComposer(menu);
+                            panel.hidden = !opening;
+                            plus.setAttribute('aria-expanded', String(opening));
+                        }
+                    }
+                    return;
+                }
+                if (!window.__composerMenuReady && (!target || !target.closest || !target.closest('[data-composer-menu]'))) {
+                    closeBootstrapComposer();
+                }
+                if (!window.__modelPickerReady && picker && !picker.contains(target)) {
+                    closeBootstrapPicker();
+                }
+                const plansTrigger = target && target.closest ? target.closest('#upgrade-btn, #plan-status, .open-plans') : null;
+                if (!window.__plansModalReady && plansTrigger && plansModal) {
+                    e.preventDefault();
+                    plansModal.classList.add('open');
+                    if (window.innerWidth < 900) closeSidebar();
+                }
+                const localTrigger = target && target.closest ? target.closest('#local-mode-btn') : null;
+                if (!window.__localModalReady && localTrigger && localModal) {
+                    e.preventDefault();
+                    localModal.classList.add('open');
+                }
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key !== 'Escape') return;
+                if (!window.__modelPickerReady) closeBootstrapPicker();
+                if (!window.__composerMenuReady) closeBootstrapComposer();
+                if (!window.__plansModalReady && plansModal) plansModal.classList.remove('open');
+                if (!window.__localModalReady && localModal) localModal.classList.remove('open');
+            });
         })();
         sidebarClose.addEventListener('click', closeSidebar);
         sidebarOverlay.addEventListener('click', closeSidebar);

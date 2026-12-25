@@ -4,7 +4,7 @@
 // builds the provider-filter + model-select dropdowns; keeps the prompt
 // placeholder in sync with the chosen model.
 
-const { extractProvider, modelProviders, modelMatchesQuery, newestFirst } =
+const { extractProvider, modelProviders, stripProvider, formatProvidersLabel, modelMatchesQuery, newestFirst } =
     typeof module !== 'undefined' && module.exports ? require('./model-catalog-search') : ModelCatalogSearch;
 
 async function fetchUncensoredModels(config) {
@@ -307,128 +307,6 @@ function modelMatchesCategory(model, category, context) {
     return definition ? definition.match(model, ctx) : false;
 }
 
-function slugNormalize(value) {
-    return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-}
-
-function hostMatchesParenItem(item, host) {
-    const a = String(item || '').trim();
-    const b = String(host || '').trim();
-    if (!a || !b) {
-        return false;
-    }
-    if (a.toLowerCase() === b.toLowerCase()) {
-        return true;
-    }
-    const aSlug = slugNormalize(a);
-    const bSlug = slugNormalize(b);
-    if (aSlug && aSlug === bSlug) {
-        return true;
-    }
-    const words = b.split(/\s+/);
-    return a.length >= 4 && words.length >= 2 && words[0].toLowerCase() === a.toLowerCase();
-}
-
-function splitFlatTrailingParen(s) {
-    if (!s.endsWith(')')) {
-        return null;
-    }
-    const idx = s.lastIndexOf(' (');
-    if (idx === -1) {
-        return null;
-    }
-    const inner = s.slice(idx + 2, -1);
-    if (inner.includes('(') || inner.includes(')')) {
-        return null;
-    }
-    return { before: s.slice(0, idx), inner };
-}
-
-function formatHostSuffix(modelName, host) {
-    const trimmedHost = String(host || '').trim();
-    let rest = String(modelName || '');
-    if (rest.includes(': ')) {
-        rest = rest.split(': ').slice(1).join(': ');
-    }
-    rest = rest.trim();
-    if (!trimmedHost || !rest) {
-        return rest;
-    }
-    const bySuffix = ` by ${trimmedHost}`;
-    if (rest.toLowerCase().endsWith(bySuffix.toLowerCase())) {
-        rest = rest.slice(0, rest.length - bySuffix.length).trimEnd();
-    }
-    const exactParen = ` (${trimmedHost})`;
-    if (rest.toLowerCase().endsWith(exactParen.toLowerCase())) {
-        return `${rest.slice(0, rest.length - exactParen.length).trimEnd()} (${trimmedHost})`;
-    }
-    const split = splitFlatTrailingParen(rest);
-    if (split) {
-        const items = split.inner.split(',').map((item) => item.trim()).filter(Boolean);
-        if (items.some((item) => hostMatchesParenItem(item, trimmedHost))) {
-            const rebuilt = [];
-            for (const item of items) {
-                const next = hostMatchesParenItem(item, trimmedHost) ? trimmedHost : item;
-                if (!rebuilt.some((existing) => existing.toLowerCase() === next.toLowerCase())) {
-                    rebuilt.push(next);
-                }
-            }
-            return `${split.before.trimEnd()} (${rebuilt.join(', ')})`;
-        }
-    }
-    return `${rest} (${trimmedHost})`;
-}
-
-function stripProvider(modelName, providers) {
-    let rest = String(modelName || '');
-    if (rest.includes(': ')) {
-        rest = rest.split(': ').slice(1).join(': ');
-    }
-    rest = rest.trim();
-    if (!Array.isArray(providers) || providers.length !== 1) {
-        return rest;
-    }
-    const host = String(providers[0] || '').trim();
-    if (!host) {
-        return rest;
-    }
-    const exactParen = ` (${host})`;
-    if (rest.toLowerCase().endsWith(exactParen.toLowerCase())) {
-        return rest.slice(0, rest.length - exactParen.length).trimEnd();
-    }
-    const split = splitFlatTrailingParen(rest);
-    if (split) {
-        let removed = false;
-        const remaining = [];
-        for (const item of split.inner.split(',').map((s) => s.trim()).filter(Boolean)) {
-            if (hostMatchesParenItem(item, host)) {
-                removed = true;
-            } else {
-                remaining.push(item);
-            }
-        }
-        if (removed) {
-            return remaining.length === 0
-                ? split.before.trimEnd()
-                : `${split.before.trimEnd()} (${remaining.join(', ')})`;
-        }
-    }
-    return rest;
-}
-
-function formatProvidersLabel(providers) {
-    if (!Array.isArray(providers) || providers.length === 0) {
-        return '';
-    }
-    if (providers.length === 1) {
-        return providers[0];
-    }
-    if (providers.length === 2) {
-        return `${providers[0]}, ${providers[1]}`;
-    }
-    return `${providers[0]}, ${providers[1]} +${providers.length - 2}`;
-}
-
 function resolveFailoverSelection(servedBy, allModels, currentModel, currentFilter, context) {
     if (!servedBy || !servedBy.failed_over) {
         return {
@@ -481,9 +359,7 @@ function applyFailoverSelection(servedBy) {
             entry.providers = plan.nextProviders;
             entry._providers = plan.nextProviders;
             entry._searchLower = '';
-            entry.name = plan.nextProviders.length === 1
-                ? formatHostSuffix(rest, plan.nextProviders[0])
-                : rest;
+            entry.name = rest;
             entry._displayName = stripProvider(entry.name || '', entry._providers);
             _modelsRev += 1;
             _renderedPickerKey = '';
@@ -1335,7 +1211,13 @@ function renderModelPicker() {
     if (!query && (!panel || !panel.hidden) && typeof list.querySelector === 'function') {
         const selectedRow = list.querySelector('.model-picker-row--selected');
         if (selectedRow && typeof selectedRow.scrollIntoView === 'function') {
-            selectedRow.scrollIntoView({ block: 'nearest' });
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => {
+                    if (!panel || !panel.hidden) selectedRow.scrollIntoView({ block: 'nearest' });
+                });
+            } else {
+                selectedRow.scrollIntoView({ block: 'nearest' });
+            }
         }
     }
 }
@@ -1397,8 +1279,8 @@ function openModelPicker() {
     toggle.setAttribute('aria-expanded', 'true');
     renderModelPicker();
     renderProviderPicker();
-    if (search) {
-        search.focus();
+    if (search && desktopPicker.matches) {
+        search.focus({ preventScroll: true });
     }
     refreshAvailability();
 }
@@ -1453,6 +1335,9 @@ function initModelPicker() {
     const search = document.getElementById('model-search');
     if (!picker || !toggle || !list) {
         return;
+    }
+    if (typeof window !== 'undefined') {
+        window.__modelPickerReady = true;
     }
 
     toggle.addEventListener('click', (event) => {
@@ -1613,43 +1498,21 @@ function selectedModelTakesImages() {
     return !model || model.images !== false;
 }
 
-async function fetchAndPopulateModels() {
+const MODELS_CACHE_KEY = 'obscurify_models_cache_v1';
+
+function applyCatalogData(modelsList, frontierModels, uncensoredModels, options) {
+    const fromCache = Boolean(options && options.fromCache);
+    if (typeof window !== 'undefined') window.__hydratingCatalog = true;
     try {
-        const config = getConfig();
-        const modelsPromise = fetch(config.api.baseUrl + config.api.modelsEndpoint).then(async (response) => {
-            if (!response.ok) {
-                throw new Error('HTTP error! status: ' + response.status);
-            }
-            return response.json();
-        });
-
-        // Fetch restriction lists in parallel with models.
-        const frontierPromise = config.api.frontierModelsEndpoint
-            ? fetch(config.api.baseUrl + config.api.frontierModelsEndpoint)
-                .then(async (response) => response.json())
-                .then((data) => data.frontier_models || [])
-                .catch((e) => {
-                    console.error('Failed to fetch frontier models:', e);
-                    return [];
-                })
-            : Promise.resolve([]);
-
-        const uncensoredPromise = fetchUncensoredModels(config);
-        const [data, frontierModels, uncensoredModels] = await Promise.all([
-            modelsPromise,
-            frontierPromise,
-            uncensoredPromise
-        ]);
-
         // Decision models answer typed questions instead of chatting (API only)
-        data.data = data.data.filter((m) => !m.decisions);
+        const filtered = modelsList.filter((m) => m && !m.decisions);
         // Newest first, so the latest models lead every list
-        data.data.sort(newestFirst);
-        _allModels = data.data;
+        filtered.sort(newestFirst);
+        _allModels = filtered;
 
         // Frontier and Uncensored membership comes from these pattern lists.
-        _frontierPatterns = frontierModels;
-        _uncensoredPatterns = uncensoredModels;
+        _frontierPatterns = Array.isArray(frontierModels) ? frontierModels : [];
+        _uncensoredPatterns = Array.isArray(uncensoredModels) ? uncensoredModels : [];
 
         // Check if user is logged in (using global variable from template)
         const loggedIn = typeof isLoggedIn !== 'undefined' ? isLoggedIn : false;
@@ -1662,12 +1525,12 @@ async function fetchAndPopulateModels() {
             model._providers = modelProviders(model);
             model._displayName = stripProvider(model.name || '', model._providers);
             model._isReasoning = modelMatchesAnyPattern(model.id, REASONING_PATTERNS);
-            model._isFrontier = modelMatchesAnyPattern(model.id, frontierModels);
-            model._isUncensored = modelMatchesAnyPattern(model.id, uncensoredModels);
+            model._isFrontier = modelMatchesAnyPattern(model.id, _frontierPatterns);
+            model._isUncensored = modelMatchesAnyPattern(model.id, _uncensoredPatterns);
             const restriction = getModelRestriction(
                 model,
                 { loggedIn, canAccessFrontierModels, canAccessUncensoredModels },
-                { frontierModels, uncensoredModels }
+                { frontierModels: _frontierPatterns, uncensoredModels: _uncensoredPatterns }
             );
             if (restriction) {
                 _modelRestrictions[model.id] = restriction;
@@ -1678,11 +1541,16 @@ async function fetchAndPopulateModels() {
         _modelsRev += 1;
         _renderedPickerKey = '';
         _renderedProviderKey = '';
-        _availabilityCheckedAt = Date.now();
+        if (!fromCache) {
+            _availabilityCheckedAt = Date.now();
+        }
 
         // Populate provider dropdown (Favorites shows up here as a category)
         const favoriteModelIds = getAvailableFavoriteModelIds();
         populateProviderDropdown(favoriteModelIds);
+
+        const pickerPanel = document.getElementById('model-picker-panel');
+        const pickerOpen = Boolean(pickerPanel && !pickerPanel.hidden);
 
         // Free-tier and anonymous callers land on the Free category: under "All
         // models" they mostly see providers whose models they cannot run.
@@ -1692,12 +1560,12 @@ async function fetchAndPopulateModels() {
             && modelVisibleForFilter(model, defaultProvider, categoryContext()))) {
             defaultProvider = '';
         }
-        if (providerSelectElement) {
+        if (providerSelectElement && !pickerOpen) {
             providerSelectElement.value = defaultProvider;
         }
 
         // Populate model dropdown for the default category
-        populateModelDropdown(defaultProvider);
+        populateModelDropdown(providerSelectElement ? providerSelectElement.value : defaultProvider);
 
         // Set default model based on tier access, unless an open chat already has its own model.
         const openConv = typeof currentConversationId !== 'undefined' && currentConversationId && typeof chatStore !== 'undefined'
@@ -1729,13 +1597,81 @@ async function fetchAndPopulateModels() {
             && typeof chatStore !== 'undefined' && typeof applyConversationModel === 'function') {
             applyConversationModel(chatStore.get(currentConversationId));
         }
-        const pickerPanel = document.getElementById('model-picker-panel');
         if (pickerPanel && pickerPanel.hidden && providerSelectElement) {
             providerSelectElement.value = getAvailableFavoriteModelIds().length > 0 ? 'Favorites' : '';
+            renderProviderPicker();
+        } else if (pickerOpen) {
+            placeModelPickerPanel();
             renderProviderPicker();
         }
         updateModelDisplayName();
         renderModelPicker();
+    } finally {
+        if (typeof window !== 'undefined') window.__hydratingCatalog = false;
+    }
+}
+
+async function fetchAndPopulateModels() {
+    try {
+        const config = getConfig();
+        let data = null;
+        let frontierModels = null;
+        let uncensoredModels = null;
+
+        if (typeof window !== 'undefined' && window.__obscurifyCatalogBoot && !config.api.baseUrl) {
+            const boot = window.__obscurifyCatalogBoot;
+            window.__obscurifyCatalogBoot = null;
+            try {
+                const [bootModels, bootFrontier, bootUncensored] = await boot;
+                if (bootModels && Array.isArray(bootModels.data)) data = bootModels;
+                if (bootFrontier && Array.isArray(bootFrontier.frontier_models)) frontierModels = bootFrontier.frontier_models;
+                if (bootUncensored && Array.isArray(bootUncensored.uncensored_models)) uncensoredModels = bootUncensored.uncensored_models;
+            } catch (_) {}
+        }
+
+        const modelsPromise = data
+            ? Promise.resolve(data)
+            : fetch(config.api.baseUrl + config.api.modelsEndpoint).then(async (response) => {
+                if (!response.ok) {
+                    throw new Error('HTTP error! status: ' + response.status);
+                }
+                return response.json();
+            });
+
+        // Fetch restriction lists in parallel with models.
+        const frontierPromise = frontierModels !== null
+            ? Promise.resolve(frontierModels)
+            : config.api.frontierModelsEndpoint
+                ? fetch(config.api.baseUrl + config.api.frontierModelsEndpoint)
+                    .then(async (response) => response.json())
+                    .then((d) => d.frontier_models || [])
+                    .catch((e) => {
+                        console.error('Failed to fetch frontier models:', e);
+                        return [];
+                    })
+                : Promise.resolve([]);
+
+        const uncensoredPromise = uncensoredModels !== null
+            ? Promise.resolve(uncensoredModels)
+            : fetchUncensoredModels(config);
+        const [freshData, freshFrontier, freshUncensored] = await Promise.all([
+            modelsPromise,
+            frontierPromise,
+            uncensoredPromise
+        ]);
+
+        applyCatalogData(freshData.data, freshFrontier, freshUncensored, { fromCache: false });
+
+        if (typeof window !== 'undefined' && !config.api.baseUrl && typeof localStorage !== 'undefined') {
+            try {
+                localStorage.setItem(MODELS_CACHE_KEY, JSON.stringify({
+                    v: 1,
+                    data: _allModels,
+                    frontier: _frontierPatterns,
+                    uncensored: _uncensoredPatterns
+                }));
+            } catch (_) {}
+        }
     } catch (error) {
         console.error("Failed to fetch models:", error);
     }
@@ -1949,7 +1885,23 @@ initProviderPicker();
 // the page had started using it.
 let modelsLoading = null;
 function loadModelsOnce() {
-    if (!modelsLoading) modelsLoading = fetchAndPopulateModels();
+    if (!modelsLoading) {
+        if (typeof window !== 'undefined' && typeof localStorage !== 'undefined' && !_allModels.length) {
+            try {
+                const config = typeof getConfig === 'function' ? getConfig() : null;
+                if (config && !config.api.baseUrl) {
+                    const raw = localStorage.getItem(MODELS_CACHE_KEY);
+                    if (raw) {
+                        const cached = JSON.parse(raw);
+                        if (cached && cached.v === 1 && Array.isArray(cached.data) && cached.data.length > 0) {
+                            applyCatalogData(cached.data, cached.frontier, cached.uncensored, { fromCache: true });
+                        }
+                    }
+                }
+            } catch (_) {}
+        }
+        modelsLoading = fetchAndPopulateModels();
+    }
     return modelsLoading;
 }
 
@@ -2001,7 +1953,6 @@ if (typeof module !== 'undefined' && module.exports) {
         extractProvider,
         stripProvider,
         modelDisplayName,
-        formatHostSuffix,
         modelProviders,
         formatProvidersLabel,
         resolveFailoverSelection,

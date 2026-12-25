@@ -441,6 +441,10 @@ function initLocalModeUI() {
             updateModelDisplayName();
         }
     });
+    window.__localModalReady = true;
+    if (localModeModal?.classList.contains('open')) {
+        openLocalModeSetup();
+    }
     const warmLocal = () => {
         if (typeof WebAssembly === 'object' && (!window.PrivateSessions || PrivateSessions.wasmWorks())) {
             warmLocalModeSetup().catch(() => {});

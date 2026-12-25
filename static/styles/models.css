@@ -243,12 +243,18 @@
     box-shadow: 0 12px 32px #0009;
 }
 .guide .model-suggestions a {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    gap: .1rem;
     padding: .75rem 1rem;
     color: #eee;
-    line-height: 1.4;
+    line-height: 1.35;
     overflow-wrap: anywhere;
     text-decoration: none;
+}
+.guide .model-suggestions .model-suggestion-provider {
+    color: #8c959f;
+    font-size: .78rem;
 }
 .guide .model-suggestions a:is(:hover, :focus) {
     background: #132921;

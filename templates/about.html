@@ -266,7 +266,7 @@
 
 <section class="section">
     <h2>How It Works</h2>
-    <p>Obscurify.ai acts as a privacy layer between you and AI providers. When you send a request, we strip identifying information and forward it anonymously using our shared credentials. The provider sees our request, not yours. The response comes back through us, and we deliver it without storing your prompt or the response.</p>
+    <p>Obscurify.ai acts as a privacy layer between you and AI providers. When you send a request, we strip identifying information and forward it anonymously using our shared credentials. The provider sees our request, not yours. The response comes back through us, and we deliver it without storing your prompt or the response in a form we can read (active conversations stay in server memory for up to an hour, and optional sync encrypts chats on your device first).</p>
     <p>On our side, your account never touches a chat. Your app buys vouchers from your balance and has us sign them blind, so we never see the vouchers we signed. Each conversation opens a prepaid session with a few of them and a random secret, and every message is billed to that session. When you stop, the change comes back to your device as fresh vouchers. Everything is derived from your account code, so signing in again on a new device brings back any money left in your wallet. The API uses your key by default; run our open-source proxy to get private sessions there too (<a href="/tutorials/private_sessions">setup guide</a>).</p>
     <p>For maximum privacy, you can run GGUF models locally via llama.cpp. These models are downloaded once and run entirely on your device &mdash; no server involved, no data sent anywhere. It's AI that's completely yours.</p>
     <p>We also offer uncensored models for users who want unfiltered AI without artificial content restrictions. Combined with our anonymization, you get honest answers without someone deciding what you're allowed to ask.</p>
@@ -298,7 +298,7 @@
         </div>
         <div class="tech-item">
             <strong>Uncensored Models</strong>
-            <span>No content restrictions</span>
+            <span>Fewer refusals, clear terms</span>
         </div>
     </div>
 </section>

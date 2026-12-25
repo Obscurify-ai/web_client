@@ -301,6 +301,7 @@
         e.preventDefault();
         open();
     });
+    window.__plansModalReady = true;
     document.addEventListener('obscurify:credit-added', () => { refreshPlans().catch(() => {}); });
     const preloadPlans = () => { refreshPlans().catch(() => {}); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', preloadPlans, { once: true });

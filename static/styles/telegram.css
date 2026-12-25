@@ -69,6 +69,9 @@ dialog label { display: block; margin: .55rem 0 .2rem; }
 #model-options, #chats-list { overflow: auto; overscroll-behavior: contain; padding: 0 .875rem max(.5rem, env(safe-area-inset-bottom)); }
 #model-options button, #chats-list button { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; padding: .625rem .25rem; text-align: left; border-bottom-color: var(--line); border-radius: 0; }
 #model-options button { display: block; }
+#model-options .model-name { display: block; }
+#model-options .model-provider { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; color: var(--muted); font-size: .78rem; margin-top: .1rem; }
+#model-options .model-badge { padding: 0 .3rem; border: 1px solid var(--green); border-radius: 3px; color: var(--green); font-size: .65rem; line-height: 1.35; }
 #chats-list button span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
 #model-options small, #chats-list small { display: block; overflow-wrap: anywhere; color: var(--muted); }
 #model-options [aria-current="true"], #chats-list [aria-current="true"] { color: var(--green); }
