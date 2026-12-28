@@ -4,10 +4,12 @@
     --text: #e6e6e6;
     --muted: #a0a0a0;
     --green: #00d97e;
-    --user-bg: #0a1712;
-    --user-line: #183528;
-    --assistant-bg: #0c0c0c;
-    --assistant-line: #1a1a1a;
+    --user-bg: #0f291e;
+    --user-line: #1f573f;
+    --user-text: #ecfdf5;
+    --code-bg: #1c140e;
+    --code-line: #382618;
+    --code-text: #f6ad6d;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: #000; color: var(--text); font: 16px/1.5 Roboto, system-ui, sans-serif; }
@@ -26,8 +28,9 @@ h2 { margin: 0; font-size: 1.125rem; font-weight: 500; }
 #account-button { color: var(--muted); font-size: .81rem; }
 #messages { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: .75rem .875rem .25rem; }
 #messages p { margin: 0 0 .875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-#messages .user { margin-left: 15%; padding: .625rem .875rem; background: var(--user-bg); border: 1px solid var(--user-line); border-radius: .75rem; }
-#messages .assistant { padding: .625rem .875rem; background: var(--assistant-bg); border: 1px solid var(--assistant-line); border-radius: .75rem; }
+#messages .user { margin-left: 15%; padding: .625rem .875rem; background: var(--user-bg); border: 1px solid var(--user-line); color: var(--user-text); border-radius: .75rem; }
+#messages .assistant { padding: .25rem 0; }
+#messages :not(pre) > code { font-family: ui-monospace, monospace; font-size: .88em; color: var(--code-text); background: var(--code-bg); border: 1px solid var(--code-line); padding: 1px 6px; border-radius: 5px; }
 #status, #signin-status, #signup-status { margin: .35rem 0; color: var(--muted); }
 #status { padding-inline: .875rem; }
 #status:empty, #signin-status:empty, #signup-status:empty { display: none; }
