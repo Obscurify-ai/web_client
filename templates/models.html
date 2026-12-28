@@ -60,6 +60,7 @@
         <p class="models-count" id="models-count" aria-live="polite"></p>
     </div>
 
+    <h2 class="visually-hidden">Model catalog</h2>
     <div class="models-grid" id="models-grid">
         {% for m in models %}
         <article class="model-card{% if m.is_failing() %} model-card--down{% endif %}" data-filters="{{ m.filter_keys() }}" data-providers="{{ m.provider_keys() }}" data-search="{{ m.search_text() }} {{ m.filter_keys() }}">

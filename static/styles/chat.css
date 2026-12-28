@@ -3003,25 +3003,33 @@ body.chat-landing #landing-input-wrapper { max-width: 760px; margin: 0 auto; pad
 .tools-switch[aria-disabled="true"] .composer-switch { opacity: 0.4; }
 
 /* Chat */
+:root {
+    --user-bubble-bg: #0a1712;
+    --user-bubble-border: #183528;
+    --assistant-bubble-bg: #0c0c0c;
+    --assistant-bubble-border: #1a1a1a;
+}
 #bottom-container.chat-bottom-bar { background: #000; border-top: 1px solid var(--border-color); padding-top: 8px; }
 #bottom-container { background: #000; }
 .chat-bottom-row { max-width: 850px; }
 .message { border-radius: 12px; }
 .message.user-message {
-    background: #000;
-    border: 1px solid var(--border-color);
-    border-right: 2px solid var(--primary-color);
+    background: var(--user-bubble-bg);
+    border: 1px solid var(--user-bubble-border);
     border-bottom-right-radius: 12px;
-    padding: 10px 12px;
+    padding: 10px 14px;
     max-width: 85%;
 }
 .message.assistant-message {
     width: 100%;
     max-width: 100%;
-    border-radius: 0;
-    padding-left: 0;
-    padding-right: 0;
+    background: var(--assistant-bubble-bg);
+    border: 1px solid var(--assistant-bubble-border);
+    border-radius: 12px;
+    padding: 12px 16px;
 }
+.message .prompt-content > :first-child { margin-top: 0; }
+.message .prompt-content > :last-child { margin-bottom: 0; }
 .response-container pre, .prompt-content pre { background: #000; border: 1px solid var(--border-color); border-radius: 8px; }
 .response-container .prompt-content code, .prompt-content code { font-family: var(--mono); }
 .message .prompt-content :not(pre) > code { color: #00ff9d; background: none; }
@@ -3118,7 +3126,7 @@ body.chat-landing #landing-input-wrapper { max-width: 760px; margin: 0 auto; pad
     #submit-button, #chat-submit-button { width: 38px; height: 38px; border-radius: 50%; }
     .image-upload-label { width: 40px; height: 44px; }
     #bottom-container.chat-bottom-bar { padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); background: #000; }
-    .message.assistant-message { max-width: 100%; }
+    .message.assistant-message { max-width: 100%; padding: 12px 14px; }
     .message { max-width: 90%; }
     #response-list { margin: 0; padding: 12px 14px 120px; }
 }
